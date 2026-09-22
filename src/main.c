@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdbool.h>
 #include "pico/stdlib.h"
 //#include "hardware/timer.h"
 //#include "hardware/irq.h"
@@ -14,6 +15,8 @@
 //#include "queue.h"
 ////#include "hardware/spi.h"
 
+int pin_val = 0;
+
 void init_gpio(){
     // init gpio 27 as input 
     for (int gpio=27; gpio<28; gpio++){
@@ -24,11 +27,44 @@ void init_gpio(){
     }
 }
 
+void sample_pin() {
+    //Acknowledge the interrupt for ALARM0 on TIMER0.
+    timer_hw->intr = 1u << 0; // clear intr directly, not hw_clear_bits
+    
+    
+    pin_val = sio_hw -> gpio_in & (1u << 27) ? 1 : 0;
+
+    //Make TIMER0 ALARM0 fire the interrupt again in 3 milliseconds.
+    timer_hw ->alarm[0] = (timer_hw->timerawl + 1);
+}
+
+void init_timer(){
+    //enable that input + iqr
+    hw_set_bits(&timer0_hw->inte, 1u << 0); //alarm 0
+    irq_set_exclusive_handler(TIMER0_IRQ_0, sample_pin);
+    
+    //irq_set_enabled
+    uint num1 = TIMER0_IRQ_0; 
+    uint n1 = num1/32; 
+    uint mask1 = 1u << (num1 % 32);
+    nvic_hw->icpr[n1] = mask1;
+    nvic_hw->iser[n1] = mask1;
+
+    // initialize TIMER0 to fire alarm 0 after 1 second
+    timer_hw ->alarm[0] = (timer_hw->timerawl + 1); //sets alarm after 1sec, timerawl = lower 32 bits of coutner
+    // gets value adds one second to alarm 
+}
+
 int main() {
+    stdio_init_all();
     init_gpio();
-    printf("Hello world");
+    init_timer();
+
+    printf("Hello world\n");
     while (true) {
-        printf("%d\r", gpio_get(27));
+        printf("Pin 27 is %d\r", pin_val);
+        sleep_ms(10);
     }
+    
     return 0;
 }
