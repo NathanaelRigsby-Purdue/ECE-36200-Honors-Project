@@ -38,11 +38,11 @@ static uint32_t buf_time[2]; //time each buffer is filled in, USED INSDEAD OF 10
 static volatile bool calculate = false;
 
 //////////////////////////////////////////////////////////////////////////////
-// FUNCTIONS  
+// FUNCTION DECLARATIONS 
 // core 1  
 void main_core1();
 //
-// // core 0 
+// core 0 
 void init_gpio();
 int main();
 void int_print_iqr();
@@ -129,13 +129,16 @@ int main(){
     multicore_launch_core1(main_core1);
 
     while(true){
-        //1. wait for fifo signal from core 1 to start processing data 
-            uint32_t idx = multicore_fifo_pop_blocking()-1; //<- if buf 1 or 2 was written to (Converted to 0 or 1)
+    //1. wait for fifo signal from core 1 to start processing data 
+        uint32_t read_buf = multicore_fifo_pop_blocking()-1; //<- if buf 1 or 2 was written to (Converted to 0 or 1)
 
-        //2. calculate freq etc, set buffer to not in use 
+    //2. calculate freq etc, set buffer to not in use 
+        //freq calc here 
 
+        //set buffer to not in use
+        buf_in_use[read_buf] = 0;
 
-        //3. print statement 
+    //3. print statement 
         if (calculate){
             calculate= false;
             //print statement here 
