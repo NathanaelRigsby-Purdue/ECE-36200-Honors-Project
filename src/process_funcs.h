@@ -1,4 +1,4 @@
-double calc_period(uint32_t reg)
+double calc_digital_period(uint32_t reg)
 {
     uint32_t rising_edge = 0u;
     uint32_t leading_index = 0u;
@@ -24,10 +24,34 @@ double calc_period(uint32_t reg)
     return period;
 }
 
-double calc_freq(uint32_t reg) {
+double calc_digital_freq(uint32_t reg) {
     return 1. / calc_period(reg);
 }
 
-double calc_freq_from_period(double period) {
+double calc_digital_freq_from_period(double period) {
     return 1. / period;
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+int get_analog_max_index(uint16_t* data, int len) {
+    int max_index = 0;
+    for (int i = 1; i < len; i++) {
+        if (data[i] > data[max_index])
+            max_index = i; 
+    }
+    return max_index;
+}
+
+int get_analog_min_index(uint16_t* data, int len) {
+    int min_index = 0;
+    for (int i = 1; i < len; i++) {
+        if (data[i] < data[min_index])
+            min_index = i; 
+    }
+    return min_index;
+}
+
+int get_analog_p2p(uint16_t* data, int len) {
+    return data[get_analog_max_index(data, len)] - data[get_analog_min_index(data, len)];
 }
