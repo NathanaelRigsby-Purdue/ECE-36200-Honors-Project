@@ -1,3 +1,5 @@
+#include "parameters.h"
+
 double calc_digital_period(uint32_t reg)
 {
     uint32_t rising_edge = 0u;
@@ -10,12 +12,12 @@ double calc_digital_period(uint32_t reg)
     if (rising_edge) {
         leading_index = 8 * sizeof(rising_edge) - 1 - __builtin_clz(rising_edge);
         time1 = time0;
-        time0 = timer_hw->timerawl - leading_index * SAMPLE_TIME_US;
+        time0 = timer_hw->timerawl - leading_index * INPUT_TIME_US;
         rising_edge ^= 1 << leading_index;
         if (rising_edge) {
             leading_index = 8 * sizeof(rising_edge) - 1 - __builtin_clz(rising_edge);
             time1 = time0;
-            time0 = timer_hw->timerawl - leading_index * SAMPLE_TIME_US;
+            time0 = timer_hw->timerawl - leading_index * INPUT_TIME_US;
         }
 
         period = (time0 - time1) / 1000000.f;
@@ -24,9 +26,38 @@ double calc_digital_period(uint32_t reg)
     return period;
 }
 
-double calc_digital_freq(uint32_t reg) {
-    return 1. / calc_period(reg);
+double calc_digital_period2(uint32_t* buf, double buf_time) {
+    uint32_t rising_edge[BUF_LEN] = {0};
+    for (int i = 0; i < BUF_LEN - 1; i++) {   
+        rising_edge[i] = buf[i] & (~(buf[i] >> 1) | ~(buf[i + 1] << (sizeof(buf[i]) * 8 - 1)));
+    }
+
+    int num_cycles = -1;
+    int starting_index = -1, ending_index = -1;
+
+    for (int i = 0; i < BUF_LEN - 1; i++) {
+        num_cycles += __builtin_popcount(rising_edge[i]); //counts the number of 1 bits / rising edges 
+    }
+
+    if (num_cycles <= 0) return 0;
+    
+    for (int i = 0; i < BUF_LEN - 1; i++) {
+        if (!rising_edge[i]) continue;
+        starting_index = i * sizeof(rising_edge[0]) + __builtin_ctz(rising_edge[i]); //finds index of first 1 bit
+        rising_edge[i] ^= 1 << __builtin_ctz(rising_edge[i]);
+    }
+
+    for (int i = BUF_LEN - 2; i >= 0; i--) {
+        if (!rising_edge[i]) continue;
+        ending_index = (i + 1) * sizeof(rising_edge[0]) - 1 - __builtin_clz(rising_edge[i]); //finds index of last 1 bit
+    }
+
+    return buf_time * ((ending_index - starting_index) / (double)num_cycles) / (sizeof(rising_edge[0]) * BUF_LEN);
 }
+
+/*double calc_digital_freq(uint32_t reg) {
+    return 1. / calc_period(reg);
+}*/
 
 double calc_digital_freq_from_period(double period) {
     return 1. / period;
