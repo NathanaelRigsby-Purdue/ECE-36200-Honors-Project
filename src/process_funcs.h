@@ -27,9 +27,12 @@ double calc_digital_period(uint32_t reg)
 }
 
 double calc_digital_period2(uint32_t* buf, double buf_time) {
-    uint32_t rising_edge[BUF_LEN] = {0};
+    uint32_t rising_edge[BUF_LEN] = {0}; 
+
+    // finds rising edges in buffer
     for (int i = 0; i < BUF_LEN - 1; i++) {   
-        rising_edge[i] = buf[i] & (~(buf[i] >> 1) | ~(buf[i + 1] << (sizeof(buf[i]) * 8 - 1)));
+        rising_edge[i] = ~buf[i] & ((buf[i] >> 1) | //if bit 0 and next bit 1, rising edge 
+            (buf[i + 1] << (sizeof(buf[i]) * 8 - 1))); // OR if next bit 1 
     }
 
     int num_cycles = -1;
@@ -39,17 +42,19 @@ double calc_digital_period2(uint32_t* buf, double buf_time) {
         num_cycles += __builtin_popcount(rising_edge[i]); //counts the number of 1 bits / rising edges 
     }
 
-    if (num_cycles <= 0) return 0;
+    if (num_cycles <= 0) return 0; //if only one rising edge or none, return 0
     
     for (int i = 0; i < BUF_LEN - 1; i++) {
         if (!rising_edge[i]) continue;
         starting_index = i * sizeof(rising_edge[0]) + __builtin_ctz(rising_edge[i]); //finds index of first 1 bit
         rising_edge[i] ^= 1 << __builtin_ctz(rising_edge[i]);
+        if (starting_index != -1) break; //breaks after finding first rising edge
     }
 
     for (int i = BUF_LEN - 2; i >= 0; i--) {
         if (!rising_edge[i]) continue;
         ending_index = (i + 1) * sizeof(rising_edge[0]) - 1 - __builtin_clz(rising_edge[i]); //finds index of last 1 bit
+        if (ending_index != -1) break; //breaks after finding last rising edge
     }
 
     return buf_time * ((ending_index - starting_index) / (double)num_cycles) / (sizeof(rising_edge[0]) * BUF_LEN);
