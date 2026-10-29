@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdlib.h>
+#include <stdint.h>
 
 // PIN DEF
 #define NUM_SAMPLE_PINS 1
@@ -14,3 +15,6 @@ const uint sample_pins[] = {33};
 #define PRINT_TIME_US 100000 //prints every 0.5s
 #define INPUT_TIME_US 100 //100k Hz
 #define SAMPLE_TIME_US 100 //samples every 100ms, want to be user input eventually 
+#define DOORBELL_NUM 0
+
+volatile uint32_t buf_time[2]; //not sure if i need this
