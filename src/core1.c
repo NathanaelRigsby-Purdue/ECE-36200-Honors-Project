@@ -9,6 +9,7 @@
 #include "pico/multicore.h"
 #include "parameters.h"
 #include "shared_buf.h" //this is where the shared buffers are defined
+#include "core1.h"
 
 /*
 * CORE 1 FUNCTIONS
@@ -17,14 +18,15 @@
 * Message other core using doorbells
 */
 
-int core1_cur_buf = 0; //current buffer core 1 will write to
+uint core1_cur_buf = 0; //current buffer core 1 will write to
 bool pending = false; //can core1 change buffers?
 bool core1_cur_buf_full = false; //is core1's buffer full?
+bool doorbell_rang = false; //only ring the doorbell once
 
 //handle a doorbell by setting pending flag to true
 void doorbell_irq(){
     multicore_doorbell_clear_current_core(DOORBELL_NUM);
-    pending = true;
+    pending = true; 
 }
 
 //initialize doorbell DOORBELL_NUM
@@ -35,25 +37,32 @@ void init_doorbell(){
 }
 
 //take a sample when the interrupt is raised
-void sample_irq () {
-    static int idx = 0;
+void sample_irq(){
+    int idx = buf[core1_cur_buf].idx_next;
 
     // acknowledge the interrupt for ALARM1 on TIMER0
     hw_set_bits(&timer_hw->intr, 1u << TIMER_INTR_ALARM_1_LSB);
     
+    buf[core1_cur_buf].arr[idx / 32] |= ((sio_hw->gpio_hi_in >> (sample_pins[0] - 32)) & 1u) << (idx % 32); //store sample in buffer
+    if (buf[core1_cur_buf].idx_next + 1 >= BUF_SAMPLES){
+        core1_cur_buf_full = true;
+    }
+    buf[core1_cur_buf].idx_next = (buf[core1_cur_buf].idx_next + 1) % BUF_SAMPLES;
+
+    /*
     buf[core1_cur_buf][idx / 32] |= ((sio_hw->gpio_hi_in >> (sample_pins[0] - 32)) & 1u) << (idx % 32); //store sample in buffer
     idx++;
     if (idx >= BUF_LEN * 32){
         idx = 0; //reset for next buffer
         core1_cur_buf_full = true; //time to send a doorbell
     }
-
+    */
     // reinitialize TIMER0 to fire ALARM1 after SAMPLE_TIME_US
     hardware_alarm_set_target(1, timer_hw->timerawl + SAMPLE_TIME_US);
 }
 
 // initializes TIMER0 to sample the pin at regular intervals using ALARM1
-void init_sample_timer() {
+void init_sample_timer(){
     // enable ALARM1 in TIMER0
     hw_set_bits(&timer0_hw->inte, 1u << TIMER_INTE_ALARM_1_LSB);
 
@@ -74,10 +83,15 @@ void main_core1(){
 
     for(;;){
         if (core1_cur_buf_full){
-            multicore_doorbell_set_other_core(DOORBELL_NUM);
-            while (!pending);
-            pending = false;
-            core1_cur_buf ^= 1u; // flip last bit of cur_buf (1 to 0 or 0 to 1)
+            if (!doorbell_rang){
+                multicore_doorbell_set_other_core(DOORBELL_NUM);
+                doorbell_rang = true;
+            }
+            if (pending){
+                pending = false;
+                doorbell_rang = false;
+                core1_cur_buf ^= 1u;
+            }
         }
     }
 } 

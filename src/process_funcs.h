@@ -26,6 +26,8 @@ double calc_digital_period(uint32_t reg)
     return period;
 }
 
+//buf: buffer to read from 
+//buf_time: SAMPLE_TIME_US
 double calc_digital_period2(uint32_t* buf, double buf_time) {
     uint32_t rising_edge[BUF_LEN] = {0}; 
 

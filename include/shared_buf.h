@@ -2,5 +2,9 @@
 
 #include "parameters.h"
 
-extern volatile uint32_t buf[2][BUF_LEN];
+typedef struct buffer{
+    uint32_t arr[BUF_LEN]; //array of sample data
+    int idx_next; //index of the next bit to write to out of the whole 
+} sample_buf;
 
+extern volatile sample_buf buf[2];

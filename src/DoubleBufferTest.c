@@ -127,7 +127,7 @@ void main_core1() {
 //////////////////////////////////////////////////////////////////////////////
 // CORE 0 FUNCTION DEFS
 void init_gpio(){
-    // initialize gpio piins as INPUTS 
+    // initialize gpio pins as INPUTS 
     for (uint sample_pin_index = 0; sample_pin_index < NUM_SAMPLE_PINS; sample_pin_index++){
         gpio_set_dir(sample_pins[sample_pin_index], GPIO_IN); 
         gpio_set_function(sample_pins[sample_pin_index], GPIO_FUNC_SIO);

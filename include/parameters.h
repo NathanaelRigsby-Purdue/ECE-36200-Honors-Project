@@ -5,7 +5,7 @@
 
 // PIN DEF
 #define NUM_SAMPLE_PINS 1
-const uint sample_pins[] = {33};
+const uint32_t sample_pins[] = {33};
 #define FREQ_PIN 32
 
 // CONSTANTS freq
@@ -14,7 +14,7 @@ const uint sample_pins[] = {33};
 #define BUF_LEN (BUF_SAMPLES / 32) // 80000 bits / 32 = 2500 uint32s
 #define PRINT_TIME_US 100000 //prints every 0.5s
 #define INPUT_TIME_US 100 //100k Hz
-#define SAMPLE_TIME_US 100 //samples every 100ms, want to be user input eventually 
+#define SAMPLE_TIME_US 100 //samples every 100us, want to be user input eventually 
 #define DOORBELL_NUM 0
 
-volatile uint32_t buf_time[2]; //not sure if i need this
+//volatile uint32_t buf_time[2]; //not sure if i need this
