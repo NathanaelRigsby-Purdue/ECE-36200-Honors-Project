@@ -1,1 +1,0 @@
-For obtaining the period, frequency, & duty cycle through the digital logic analyzer, instead of pushing each sample bit individually and sampling the time of each rising edge as it occurs, we could push buffers of bits at a time, thus requiring less FIFO interactions. 
