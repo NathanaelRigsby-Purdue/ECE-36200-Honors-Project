@@ -11,6 +11,9 @@
 #include "shared_buf.h" //this is where the shared buffers are defined
 #include "core1.h" // links core1.c to core0.c
 #include "process_funcs.h"
+#include "peripherals.h"
+
+const uint32_t sample_pins[] = {33};
 
 /*
 * CORE 0 FUNCTIONS 
@@ -21,21 +24,28 @@
 
 //////////////////////////////////////////////////////////////////////////////
 uint core0_cur_buf = 0; //buffer core 0 will read from 
-bool pending = false; //can core0 change buffers
+bool pending_core0 = false; //can core0 change buffers
+extern bool pending_core1;
 bool print = false; //should core 1 print
 //////////////////////////////////////////////////////////////////////////////
 
 // handle a doorbell by setting pending flag to true, when core 1 rings core0's doorbell sets penging flag on core0 to true 
 // when core0 pending set to true, core1 finished writting to buffer
-void doorbell_irq(){
-    multicore_doorbell_clear_current_core(DOORBELL_NUM); //clear doorbell
-    pending = true;
+
+void doorbell_isr(void) {
+    if (get_core_num() == 0) {
+        multicore_doorbell_clear_current_core(DOORBELL_NUM_CORE1_TO_CORE0);
+        pending_core0 = true;
+    } else {
+        multicore_doorbell_clear_current_core(DOORBELL_NUM_CORE0_TO_CORE1);
+        pending_core1 = true;
+    }
 }
 
-//initialize doorbell DOORBELL_NUM
-void init_doorbell(){
-    multicore_doorbell_clear_current_core(DOORBELL_NUM); //clear in case there were any left over doorbells
-    irq_set_exclusive_handler(SIO_IRQ_BELL, doorbell_irq);
+//initialize doorbell DOORBELL_NUM_CORE1_TO_CORE0
+static void init_doorbell() {
+    multicore_doorbell_clear_current_core(DOORBELL_NUM_CORE1_TO_CORE0); //clear in case there were any left over doorbells
+    irq_set_exclusive_handler(SIO_IRQ_BELL, doorbell_isr);
     irq_set_enabled(SIO_IRQ_BELL, true);
 }
 
@@ -44,7 +54,7 @@ void print_iqr(){
     // acknowledge the interrupt for ALARM0 on TIMER0
     hw_set_bits(&timer_hw->intr, 1u << 0);
 
-    //set print var to true 
+    //set print var to true
     print = true; 
 
     // reinitialize TIMER0 to fire ALARM0 after PRINT_TIME_US us
@@ -70,32 +80,46 @@ void init_print_timer() {
 //initalize gpio sample pins as inputs
 void init_gpio(){
     for (uint sample_pin_index = 0; sample_pin_index < NUM_SAMPLE_PINS; sample_pin_index++){
-        gpio_init(sample_pin_index);
+        gpio_init(sample_pins[sample_pin_index]);
     }
 }
 
-void main(){
+int main(){
     stdio_init_all();
     init_gpio();
     init_print_timer();
     init_doorbell();
-    multicore_launch_core1(main_core1);
-    
+    init_rotary_encoders();
+    init_rotary_encoders_irq();
+    lcdtft_init();
 
-    for(;;){
-        double freq_hz = 0;
+    multicore_launch_core1(main_core1);
+
+    setbuf(stdout, NULL);
+
+    printf("Hello World");
+
+    while (true) {
+        /*double freq_hz = 0;
 
         //1. if pending core 0 switch buffer 
-        if (pending){ //pending flag set from core 0 
-            pending = false; 
+        if (pending_core0){ //pending flag set from core 0 
+            pending_core0 = false; 
             core0_cur_buf ^= 1u;
         }
         //2. if print (0.5s) calc and print 
         if(print){
-            freq_hz = calc_digital_period(buf[core0_cur_buf]); // calcualte values
+            freq_hz = calc_digital_period2(buf[core0_cur_buf].arr, 500000); // calcualte values
             printf("Frequency is %.3lf Hz.\n", freq_hz);
             //3. ring doorbell 
-            multicore_doorbell_set_other_core(DOORBELL_NUM);
-        }
+            multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+        }*/
+
+        /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
+        sleep_ms(1000);*/
+
+        simulate_three_body_problem();
     }
+
+    return 0;
 }

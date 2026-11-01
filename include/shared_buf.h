@@ -7,4 +7,4 @@ typedef struct buffer{
     int idx_next; //index of the next bit to write to out of the whole 
 } sample_buf;
 
-extern volatile sample_buf buf[2];
+volatile sample_buf buf[2];

@@ -1,3 +1,5 @@
+#pragma once
+
 #include "parameters.h"
 
 double calc_digital_period(uint32_t reg)

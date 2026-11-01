@@ -19,20 +19,13 @@
 */
 
 uint core1_cur_buf = 0; //current buffer core 1 will write to
-bool pending = false; //can core1 change buffers?
+bool pending_core1 = false; //can core1 change buffers?
 bool core1_cur_buf_full = false; //is core1's buffer full?
 bool doorbell_rang = false; //only ring the doorbell once
 
-//handle a doorbell by setting pending flag to true
-void doorbell_irq(){
-    multicore_doorbell_clear_current_core(DOORBELL_NUM);
-    pending = true; 
-}
-
-//initialize doorbell DOORBELL_NUM
-void init_doorbell(){
-    multicore_doorbell_clear_current_core(DOORBELL_NUM); //clear in case there were any left over doorbells
-    irq_set_exclusive_handler(SIO_IRQ_BELL, doorbell_irq);
+//initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
+static void init_doorbell(){
+    multicore_doorbell_clear_current_core(DOORBELL_NUM_CORE0_TO_CORE1); //clear in case there were any left over doorbells
     irq_set_enabled(SIO_IRQ_BELL, true);
 }
 
@@ -79,16 +72,16 @@ void init_sample_timer(){
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)
 void main_core1(){
     init_sample_timer(); //initialize timer that triggers samples
-    init_doorbell(); //initialize doorbell DOORBELL_NUM
+    init_doorbell(); //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
 
     for(;;){
         if (core1_cur_buf_full){
             if (!doorbell_rang){
-                multicore_doorbell_set_other_core(DOORBELL_NUM);
+                multicore_doorbell_set_other_core(DOORBELL_NUM_CORE1_TO_CORE0);
                 doorbell_rang = true;
             }
-            if (pending){
-                pending = false;
+            if (pending_core1){
+                pending_core1 = false;
                 doorbell_rang = false;
                 core1_cur_buf ^= 1u;
             }
