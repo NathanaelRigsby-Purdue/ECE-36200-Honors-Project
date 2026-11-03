@@ -13,7 +13,7 @@
 #include "process_funcs.h"
 #include "peripherals.h"
 
-const uint32_t sample_pins[] = {33};
+const uint32_t sample_pins[] = { 35 };
 
 /*
 * CORE 0 FUNCTIONS 
@@ -35,10 +35,10 @@ bool print = false; //should core 1 print
 void doorbell_isr(void) {
     if (get_core_num() == 0) {
         multicore_doorbell_clear_current_core(DOORBELL_NUM_CORE1_TO_CORE0);
-        pending_core0 = true;
+        pending_core0 = true; //core1 done writting to buffer
     } else {
         multicore_doorbell_clear_current_core(DOORBELL_NUM_CORE0_TO_CORE1);
-        pending_core1 = true;
+        pending_core1 = true; //core0 done reading from buffer 
     }
 }
 
@@ -50,7 +50,7 @@ static void init_doorbell() {
 }
 
 // sets print flag to true every 0.5 sec 
-void print_iqr(){
+void print_irq(){
     // acknowledge the interrupt for ALARM0 on TIMER0
     hw_set_bits(&timer_hw->intr, 1u << 0);
 
@@ -68,7 +68,7 @@ void init_print_timer() {
     hw_set_bits(&timer0_hw->inte, 1u << 0);
 
     // set up the sample_pin_irq handler
-    irq_set_exclusive_handler(TIMER0_IRQ_0, print_iqr);
+    irq_set_exclusive_handler(TIMER0_IRQ_0, print_irq);
 
     // enable TIMER0's IRQ 0
     irq_set_enabled(TIMER0_IRQ_0, true);
@@ -97,24 +97,30 @@ int main(){
 
     setbuf(stdout, NULL);
 
-    printf("Hello World");
+    sleep_ms(5000);
+
+    printf("Hello World\n");
 
     while (true) {
-        double freq_hz = 0;
+        double period_s = 0;
+        double freq = 0;
 
+        while (!pending_core0); //pending flag set from core 0 
         //1. if pending core 0 switch buffer 
-        if (pending_core0){ //pending flag set from core 0 
-            pending_core0 = false; 
-            core0_cur_buf ^= 1u;
-        }
-        //2. if print (0.5s) calc and print 
-        if(print){
-            print = false;
-            freq_hz = calc_digital_period2(buf[core0_cur_buf].arr, 500000); // calcualte values
-            printf("Frequency is %.3lf Hz.\n", freq_hz);
-            //3. ring doorbell 
-            multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
-        }
+        pending_core0 = false;
+        core0_cur_buf ^= 1u;
+
+        //2. wait until print (0.5s) calc and print
+        while (!print);
+        print = false;
+        period_s = calc_digital_period2(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
+        freq = 1 / period_s;
+        
+        printf("Period is %.3lf s.\n", period_s);
+        printf("Frequency is %.3lf Hz.\n", freq);
+        
+        //3. ring doorbell
+        multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
 
         /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
         sleep_ms(1000);*/

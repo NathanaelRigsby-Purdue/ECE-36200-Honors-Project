@@ -95,3 +95,9 @@ int get_analog_min_index(uint16_t* data, int len) {
 int get_analog_p2p(uint16_t* data, int len) {
     return data[get_analog_max_index(data, len)] - data[get_analog_min_index(data, len)];
 }
+
+//////////////////////////////////////////////////////////////////////////////
+
+double calc_digital_period3 (uint32_t* buf, double buf_len, double buf_time) {
+    return 0.0;
+}

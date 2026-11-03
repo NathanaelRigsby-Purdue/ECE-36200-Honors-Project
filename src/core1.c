@@ -19,7 +19,7 @@
 */
 
 uint core1_cur_buf = 0; //current buffer core 1 will write to
-bool pending_core1 = false; //can core1 change buffers?
+bool pending_core1 = true; //can core1 change buffers?
 bool core1_cur_buf_full = false; //is core1's buffer full?
 bool doorbell_rang = false; //only ring the doorbell once
 
@@ -91,6 +91,8 @@ void main_core1(){
                 pending_core1 = false;
                 doorbell_rang = false;
                 core1_cur_buf ^= 1u;
+                core1_cur_buf_full = false;
+                buf[core1_cur_buf].idx_next = 0;
             }
         }
     }
