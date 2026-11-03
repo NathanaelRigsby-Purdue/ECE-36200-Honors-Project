@@ -1,5 +1,4 @@
-#include "pico/stdlib.h"
-#include "parameters.h"
+#include "test_waves.h"
 
 // test wave functions 
 void change_input(){
@@ -23,6 +22,6 @@ void init_input_timer(){
 }
 
 void init_input_gpio(){
-    gpio_init(32);
-    gpio_set_dir(32, GPIO_OUT);
+    gpio_init(30);
+    gpio_set_dir(30, GPIO_OUT);
 }

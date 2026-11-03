@@ -96,4 +96,6 @@ void main_core1(){
             }
         }
     }
+
+    for(;;); //just in case :)
 } 

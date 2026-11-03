@@ -12,21 +12,23 @@
 #include "core1.h" // links core1.c to core0.c
 #include "process_funcs.h"
 #include "peripherals.h"
+#include "test_waves.h"
 
-const uint32_t sample_pins[] = { 35 };
+const uint32_t sample_pins[] = { 33 };
 
 /*
 * CORE 0 FUNCTIONS 
-* Read from a buffer -> claculate parameters  
+* Read from a buffer -> calculate parameters  
 * change flags 
 * Mssg other core using doorbell
 */
 
 //////////////////////////////////////////////////////////////////////////////
-uint core0_cur_buf = 0; //buffer core 0 will read from 
+uint core0_cur_buf = 1; //buffer core 0 will read from 
 bool pending_core0 = false; //can core0 change buffers
 extern bool pending_core1;
-bool print = false; //should core 1 print
+bool print = false; //should core 0 print
+bool first_time = true;
 //////////////////////////////////////////////////////////////////////////////
 
 // handle a doorbell by setting pending flag to true, when core 1 rings core0's doorbell sets penging flag on core0 to true 
@@ -92,6 +94,8 @@ int main(){
     init_rotary_encoders();
     init_rotary_encoders_irq();
     lcdtft_init();
+    init_input_gpio();
+    init_input_timer();
 
     multicore_launch_core1(main_core1);
 
@@ -105,6 +109,32 @@ int main(){
         double period_s = 0;
         double freq = 0;
 
+        // initial conditions: start core0 at buffer 1, core 1 buffer 0, 
+        // if core0 gets to print before core1 sets pending will print 0 Hz
+        //1. after inital core 1 cycle, b0 full set of data, core0 now pending 
+        //2. pending -> doorbell + flip buffers, clears all flags -> if print, calculate values    
+
+        if (pending_core0){
+            //ring doorbell
+            if (!first_time){
+                multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+            }
+
+            //flip buffers
+            core0_cur_buf ^= 1u;
+            pending_core0 = false;
+        }
+
+        if (print){
+            print = false;
+            period_s = calc_digital_period2(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
+            freq = 1 / period_s;
+            
+            printf("Period is %.3lf s.\n", period_s);
+            printf("Frequency is %.3lf Hz.\n", freq);
+        }
+        
+        /*
         while (!pending_core0); //pending flag set from core 0 
         //1. if pending core 0 switch buffer 
         pending_core0 = false;
@@ -115,18 +145,20 @@ int main(){
         print = false;
         period_s = calc_digital_period2(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
         freq = 1 / period_s;
-        
+
         printf("Period is %.3lf s.\n", period_s);
         printf("Frequency is %.3lf Hz.\n", freq);
         
         //3. ring doorbell
         multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+        */
 
         /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
         sleep_ms(1000);*/
 
         //simulate_three_body_problem();
     }
-
+    for(;;);
+    
     return 0;
 }
