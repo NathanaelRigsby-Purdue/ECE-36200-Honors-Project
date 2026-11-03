@@ -100,7 +100,7 @@ int main(){
     printf("Hello World");
 
     while (true) {
-        /*double freq_hz = 0;
+        double freq_hz = 0;
 
         //1. if pending core 0 switch buffer 
         if (pending_core0){ //pending flag set from core 0 
@@ -109,16 +109,17 @@ int main(){
         }
         //2. if print (0.5s) calc and print 
         if(print){
+            print = false;
             freq_hz = calc_digital_period2(buf[core0_cur_buf].arr, 500000); // calcualte values
             printf("Frequency is %.3lf Hz.\n", freq_hz);
             //3. ring doorbell 
             multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
-        }*/
+        }
 
         /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
         sleep_ms(1000);*/
 
-        simulate_three_body_problem();
+        //simulate_three_body_problem();
     }
 
     return 0;

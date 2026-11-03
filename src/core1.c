@@ -26,6 +26,7 @@ bool doorbell_rang = false; //only ring the doorbell once
 //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
 static void init_doorbell(){
     multicore_doorbell_clear_current_core(DOORBELL_NUM_CORE0_TO_CORE1); //clear in case there were any left over doorbells
+    irq_set_exclusive_handler(SIO_IRQ_BELL, doorbell_isr);
     irq_set_enabled(SIO_IRQ_BELL, true);
 }
 
@@ -36,7 +37,13 @@ void sample_irq(){
     // acknowledge the interrupt for ALARM1 on TIMER0
     hw_set_bits(&timer_hw->intr, 1u << TIMER_INTR_ALARM_1_LSB);
     
-    buf[core1_cur_buf].arr[idx / 32] |= ((sio_hw->gpio_hi_in >> (sample_pins[0] - 32)) & 1u) << (idx % 32); //store sample in buffer
+    //buf[core1_cur_buf].arr[idx / 32] |= ((sio_hw->gpio_hi_in >> (sample_pins[0] - 32)) & 1u) << (idx % 32); //store sample in buffer
+    
+    uint word = idx / 32;
+    uint bit = idx % 32;
+    uint32_t sample = (sio_hw->gpio_hi_in >> (sample_pins[0] - 32)) & 1u;
+    buf[core1_cur_buf].arr[word] = (buf[core1_cur_buf].arr[word] & ~(1u << bit)) | (sample << bit);
+    
     if (buf[core1_cur_buf].idx_next + 1 >= BUF_SAMPLES){
         core1_cur_buf_full = true;
     }
