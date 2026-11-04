@@ -121,6 +121,7 @@ int main(){
             }
 
             //flip buffers
+            first_time = false;
             core0_cur_buf ^= 1u;
             pending_core0 = false;
         }

@@ -89,8 +89,8 @@ void main_core1(){
             }
             if (pending_core1){
                 pending_core1 = false;
-                doorbell_rang = false;
                 core1_cur_buf ^= 1u;
+                doorbell_rang = false;
                 core1_cur_buf_full = false;
                 buf[core1_cur_buf].idx_next = 0;
             }
