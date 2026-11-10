@@ -3,7 +3,7 @@
 // test wave functions 
 void change_input(){
     timer0_hw->intr = (1u << TIMER_INTR_ALARM_2_LSB);
-    sio_hw->gpio_hi_togl = (1u << 0);
+    gpio_xor_mask64(1ull << PWM_TEST_PIN);
     hardware_alarm_set_target(2, timer0_hw->timerawl + INPUT_TIME_US);
 }
 
@@ -22,6 +22,6 @@ void init_input_timer(){
 }
 
 void init_input_gpio(){
-    gpio_init(30);
-    gpio_set_dir(30, GPIO_OUT);
+    gpio_init(PWM_TEST_PIN);
+    gpio_set_dir(PWM_TEST_PIN, GPIO_OUT);
 }

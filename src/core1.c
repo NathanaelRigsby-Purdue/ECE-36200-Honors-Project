@@ -19,9 +19,12 @@
 */
 
 uint core1_cur_buf = 0; //current buffer core 1 will write to
-bool pending_core1 = true; //can core1 change buffers?
-bool core1_cur_buf_full = false; //is core1's buffer full?
-bool doorbell_rang = false; //only ring the doorbell once
+// bool pending_core1 = true; //can core1 change buffers?
+// bool core1_cur_buf_full = false; //is core1's buffer full?
+// bool doorbell_rang = false; //only ring the doorbell once
+volatile bool pending_core1 = true;       
+volatile bool core1_cur_buf_full = false; 
+static bool doorbell_rang = false;        
 
 //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
 static void init_doorbell(){

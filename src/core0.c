@@ -24,11 +24,15 @@ const uint32_t sample_pins[] = { 33 };
 */
 
 //////////////////////////////////////////////////////////////////////////////
-uint core0_cur_buf = 1; //buffer core 0 will read from 
-bool pending_core0 = false; //can core0 change buffers
-extern bool pending_core1;
-bool print = false; //should core 0 print
-bool first_time = true;
+// uint core0_cur_buf = 1; //buffer core 0 will read from 
+// bool pending_core0 = false; //can core0 change buffers
+// bool pending_core1;
+// bool print = false; //should core 0 print
+// bool first_time = true;
+uint core0_cur_buf = 1;                   
+bool first_time = true;                   
+volatile bool pending_core0 = false;      
+static volatile bool print = false;       
 //////////////////////////////////////////////////////////////////////////////
 
 // handle a doorbell by setting pending flag to true, when core 1 rings core0's doorbell sets penging flag on core0 to true 
@@ -105,6 +109,10 @@ int main(){
 
     printf("Hello World\n");
 
+    //double period_s = 0;
+    //double freq = 0;
+    
+    
     while (true) {
         double period_s = 0;
         double freq = 0;
@@ -113,7 +121,8 @@ int main(){
         // if core0 gets to print before core1 sets pending will print 0 Hz
         //1. after inital core 1 cycle, b0 full set of data, core0 now pending 
         //2. pending -> doorbell + flip buffers, clears all flags -> if print, calculate values    
-
+        
+        
         if (pending_core0){
             //ring doorbell
             if (!first_time){
@@ -135,29 +144,30 @@ int main(){
             printf("Frequency is %.3lf Hz.\n", freq);
         }
         
-        /*
-        while (!pending_core0); //pending flag set from core 0 
-        //1. if pending core 0 switch buffer 
-        pending_core0 = false;
-        core0_cur_buf ^= 1u;
-
-        //2. wait until print (0.5s) calc and print
-        while (!print);
-        print = false;
-        period_s = calc_digital_period2(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
-        freq = 1 / period_s;
-
-        printf("Period is %.3lf s.\n", period_s);
-        printf("Frequency is %.3lf Hz.\n", freq);
         
-        //3. ring doorbell
-        multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
-        */
+    
+    // while (!pending_core0); //pending flag set from core 0 
+    // //1. if pending core 0 switch buffer 
+    // pending_core0 = false;
+    // core0_cur_buf ^= 1u;
 
-        /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
-        sleep_ms(1000);*/
+    // //2. wait until print (0.5s) calc and print
+    // while (!print);
+    // print = false;
+    // period_s = calc_digital_period2(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
+    // freq = 1 / period_s;
 
-        //simulate_three_body_problem();
+    // printf("Period is %.3lf s.\n", period_s);
+    // printf("Frequency is %.3lf Hz.\n", freq);
+    
+    // //3. ring doorbell
+    // multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+
+
+    //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
+    //     sleep_ms(1000);*/
+
+    //     //simulate_three_body_problem();
     }
     for(;;);
     
