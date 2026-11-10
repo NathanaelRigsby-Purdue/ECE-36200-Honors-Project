@@ -1,6 +1,7 @@
 #include "pico/stdlib.h"
 #include "peripherals.h"
 #include "hardware/spi.h"
+#include "hardware/pwm.h"
 #include "lcd.h"
 #include <stdio.h>
 #include <string.h>
@@ -9,13 +10,6 @@
 //////////////////////////////////////////////////////////////////////////////
 
 /* Rotary Encoders */
-
-#define PIN_RE1_A 6
-#define PIN_RE1_B 5
-#define PIN_RE1_E 7
-#define PIN_RE2_A 3 
-#define PIN_RE2_B 4 
-#define PIN_RE2_E 2
 
 //0 is farther from the proton, 1 is closer to the proton
 RotaryEncoder rotary_encoder[2] = {
@@ -71,12 +65,6 @@ void init_rotary_encoders() {
 //////////////////////////////////////////////////////////////////////////////
 
 /* TFT LCD Display */
-
-#define PIN_TFTLCD_SDI    27
-#define PIN_TFTLCD_CS     28
-#define PIN_TFTLCD_SCK    30
-#define PIN_TFTLCD_DC     31
-#define PIN_TFTLCD_nRESET 32
 
 void init_spi_lcd() {
     gpio_set_function(PIN_TFTLCD_CS, GPIO_FUNC_SIO);
@@ -173,4 +161,70 @@ void simulate_three_body_problem() {
 
     // Slow it WAY down so we can see the planets interact with each other!
     sleep_ms(1);
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+#define N 1000 // Size of the wavetable
+short int wavetable[N];
+
+int step0 = 0;
+int offset0 = 0;
+int step1 = 0;
+int offset1 = 0;
+int volume = 2400;
+
+void init_wavetable(void) {
+    for(int i=0; i < N; i++)
+        wavetable[i] = (16383 * sin(2 * M_PI * i / N)) + 16384;
+}
+
+void dac1_pwm_handler() {
+    // get GPIO pin 36's PWM slice number
+    uint slice_num = pwm_gpio_to_slice_num(PIN_DAC1);
+
+    // acknowledge the interrupt request
+    pwm_clear_irq(slice_num);
+
+    // increment offset0 & offset1 by step0 & step1, respectively
+    offset0 += step0;
+    offset1 += step1;
+
+    // correct offset0 & offset1 if out of bounds
+    if (offset0 >= N << 16)
+        offset0 -= N << 16;
+    if (offset1 >= N << 16)
+        offset1 -= N << 16;
+    
+    // calculate the needed duty cycle as determined by the current sample in the wavetable
+    int samp = (wavetable[offset0 >> 16] + wavetable[offset1 >> 16]) / 2;
+    samp *= (float)pwm_hw->slice[slice_num].top / (1 << 16);
+
+    // set the PWM duty cycle to samp
+    pwm_set_gpio_level(PIN_DAC1, samp);
+}
+
+void init_dac(uint pin, uint irq_num, uint rate, void (*handler)(void)) {
+    gpio_set_function(pin, GPIO_FUNC_PWM);
+
+    uint slice_num = pwm_gpio_to_slice_num(pin);
+
+    pwm_set_clkdiv(slice_num, 150);
+
+    pwm_set_wrap(slice_num, 1000000 / rate - 1);
+
+    pwm_set_gpio_level(pin, 0);
+
+    pwm_set_irq0_enabled(slice_num, true);
+
+    irq_set_exclusive_handler(irq_num, handler);
+
+    irq_set_enabled(irq_num, true);
+
+    pwm_set_enabled(slice_num, true);
+}
+
+void init_dacs() {
+    init_dac(PIN_DAC1, PWM_IRQ_WRAP_0, DAC1_RATE, dac1_pwm_handler);
+    //init_dac(PIN_DAC2, PWM_IRQ_WRAP_1, DAC2_RATE, dac2_pwm_handler);
 }

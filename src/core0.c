@@ -14,7 +14,8 @@
 #include "peripherals.h"
 #include "test_waves.h"
 
-const uint32_t sample_pins[] = { 33 };
+
+const uint32_t sample_pins[] = { 35 };
 
 /*
 * CORE 0 FUNCTIONS 
@@ -87,6 +88,7 @@ void init_print_timer() {
 void init_gpio(){
     for (uint sample_pin_index = 0; sample_pin_index < NUM_SAMPLE_PINS; sample_pin_index++){
         gpio_init(sample_pins[sample_pin_index]);
+        gpio_set_function(sample_pins[sample_pin_index], GPIO_FUNC_PIO0);
     }
 }
 
@@ -98,8 +100,8 @@ int main(){
     init_rotary_encoders();
     init_rotary_encoders_irq();
     lcdtft_init();
-    init_input_gpio();
-    init_input_timer();
+    //init_input_gpio();
+    //init_input_timer();
 
     multicore_launch_core1(main_core1);
 
@@ -123,45 +125,44 @@ int main(){
         //2. pending -> doorbell + flip buffers, clears all flags -> if print, calculate values    
         
         
-        if (pending_core0){
-            //ring doorbell
-            if (!first_time){
-                multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
-            }
+        // if (pending_core0){
+        //     //ring doorbell
+        //     if (!first_time){
+        //         multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+        //     }
 
-            //flip buffers
-            first_time = false;
-            core0_cur_buf ^= 1u;
-            pending_core0 = false;
-        }
+        //     //flip buffers
+        //     first_time = false;
+        //     core0_cur_buf ^= 1u;
+        //     pending_core0 = false;
+        // }
 
-        if (print){
-            print = false;
-            period_s = calc_digital_period2(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
-            freq = 1 / period_s;
+        // if (print){
+        //     print = false;
+        //     period_s = calc_digital_period2(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
+        //     freq = 1 / period_s;
             
-            printf("Period is %.3lf s.\n", period_s);
-            printf("Frequency is %.3lf Hz.\n", freq);
-        }
-        
+        //     printf("Period is %.3lf s.\n", period_s);
+        //     printf("Frequency is %.3lf Hz.\n", freq);
+        // }
         
     
-    // while (!pending_core0); //pending flag set from core 0 
-    // //1. if pending core 0 switch buffer 
-    // pending_core0 = false;
-    // core0_cur_buf ^= 1u;
+    while (!pending_core0); //pending flag set from core 0 
+    //1. if pending core 0 switch buffer 
+    pending_core0 = false;
+    core0_cur_buf ^= 1u;
 
-    // //2. wait until print (0.5s) calc and print
-    // while (!print);
-    // print = false;
-    // period_s = calc_digital_period2(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
-    // freq = 1 / period_s;
+    //2. wait until print (0.5s) calc and print
+    while (!print);
+    print = false;
+    period_s = calc_digital_period(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
+    freq = 1 / period_s;
 
-    // printf("Period is %.3lf s.\n", period_s);
-    // printf("Frequency is %.3lf Hz.\n", freq);
+    printf("Period is %.3lf s.\n", period_s);
+    printf("Frequency is %.3lf Hz.\n", freq);
     
-    // //3. ring doorbell
-    // multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+    //3. ring doorbell
+    multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
 
 
     //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);

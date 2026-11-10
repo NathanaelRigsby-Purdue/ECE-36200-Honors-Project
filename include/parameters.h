@@ -11,10 +11,10 @@ extern const uint32_t sample_pins[]; //defined in core0.c
 
 // CONSTANTS freq
 //#define SAMPLE_TIME_US 10 //DO NOT WANT TO USE, LIMITS FREQ WE CAN MEASURE  
-#define BUF_SAMPLES 80000 //10kB*  8 bits (80000)
+#define BUF_SAMPLES 32000 // 10kB x 8 bits (80000)
 #define BUF_LEN (BUF_SAMPLES / 32) // 80000 bits / 32 = 2500 uint32s
 #define PRINT_TIME_US 500000 //prints every 0.5s
-#define SAMPLE_TIME_US 25 //samples every 100us, want to be user input eventually 
+#define SAMPLE_TIME_US 12 //samples every 100us, want to be user input eventually 
 #define DOORBELL_NUM_CORE0_TO_CORE1 0
 #define DOORBELL_NUM_CORE1_TO_CORE0 1
 
