@@ -32,6 +32,9 @@ void init_spi_lcd();
 void lcdtft_init();
 void simulate_three_body_problem();
 
+int display_wave(uint wave_num, int32_t* samples, uint len, float vertical_scale);
+void test_display_wave();
+
 //////////////////////////////////////////////////////////////////////////////
 
 #define PIN_DAC1 33
@@ -41,3 +44,13 @@ void simulate_three_body_problem();
 #define DAC2_RATE 20000
 
 void init_dacs();
+
+//////////////////////////////////////////////////////////////////////////////
+
+#define PIN_7SEG_TX 19
+#define PIN_7SEG_SCK 18
+#define PIN_7SEG_CSn 29
+
+void display_init_spi();
+void display_init_dma();
+void display_set_msg(char message[8]);

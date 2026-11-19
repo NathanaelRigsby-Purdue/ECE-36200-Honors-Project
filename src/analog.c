@@ -9,10 +9,12 @@
 #include "pico/multicore.h"
 #include "parameters.h"
 #include "shared_buf.h" //this is where the shared buffers are defined
-#include "process_funcs.h"
+//#include "process_funcs.h"
 #include "peripherals.h"
 #include "analog.h"
-#include "arm_math.h"  // Include the ARM CMSIS-DSP library
+//#include "RP2350.h"
+//#define ARM_MATH_CM0
+//#include "arm_math.h"  // Include the ARM CMSIS-DSP library
 
 // definitions + variables
 //////////////////////////////////////////////////////////////////////////////
@@ -62,7 +64,7 @@ void analog_main_core1() {
     }
 }
 
-static float calc_freq_analog(int16_t *voltages) {
+/*static float calc_freq_analog(int16_t *voltages) {
     // FREQ CALC- fourrier transform using arm_math library
     static float fft_input[ANALOG_SAMPLES];
     static float fft_output[ANALOG_SAMPLES];   
@@ -90,7 +92,7 @@ static float calc_freq_analog(int16_t *voltages) {
     float dominant_frequency = ((float)dominant_index * SAMPLE_RATE_HZ) / (float)ANALOG_SAMPLES;
     
     return (dominant_frequency);
-}
+}*/
 
 // core 0 - calculations 
 //////////////////////////////////////////////////////////////////////////////
@@ -101,8 +103,8 @@ int analog_main() {
     for (;;){
         //read from buffer 
         uint32_t idx = multicore_fifo_pop_blocking(); //waits for finished buffer
-        float freq = calc_freq_analog(analog_buf[idx]);
-        printf("freq: %.2f Hz\n", freq);
+        //float freq = calc_freq_analog(analog_buf[idx]);
+        //printf("freq: %.2f Hz\n", freq);
     }
 }
 

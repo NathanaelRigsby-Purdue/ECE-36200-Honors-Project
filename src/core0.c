@@ -13,6 +13,7 @@
 #include "process_funcs.h"
 #include "peripherals.h"
 #include "test_waves.h"
+#include <math.h>
 
 
 const uint32_t sample_pins[] = { 35 };
@@ -99,7 +100,7 @@ int main(){
     init_doorbell();
     init_rotary_encoders();
     init_rotary_encoders_irq();
-    lcdtft_init();
+    
     //init_input_gpio();
     //init_input_timer();
 
@@ -114,10 +115,28 @@ int main(){
     //double period_s = 0;
     //double freq = 0;
     
+    //test_display_wave();
+
+    init_spi_lcdtft_7seg();
+    display_init_dma();
+    lcdtft_init();
+
+    /*uint16_t __attribute__((aligned(16))) msg[8] = {
+        (0) | (0x3F << 8), // seven-segment value of 0
+        (1) | (0x06 << 8), // seven-segment value of 1
+        (2) | (0x5B << 8), // seven-segment value of 2
+        (3) | (0x4F << 8), // seven-segment value of 3
+        (4) | (0x66 << 8), // seven-segment value of 4
+        (5) | (0x6D << 8), // seven-segment value of 5
+        (6) | (0x7D << 8), // seven-segment value of 6
+        (7) | (0x07 << 8), // seven-segment value of 7
+    };*/
+
+    char msg[10];
     
     while (true) {
         double period_s = 0;
-        double freq = 0;
+        static double freq = 0;
 
         // initial conditions: start core0 at buffer 1, core 1 buffer 0, 
         // if core0 gets to print before core1 sets pending will print 0 Hz
@@ -146,29 +165,41 @@ int main(){
         //     printf("Frequency is %.3lf Hz.\n", freq);
         // }
         
-    
-    while (!pending_core0); //pending flag set from core 0 
-    //1. if pending core 0 switch buffer 
-    pending_core0 = false;
-    core0_cur_buf ^= 1u;
 
-    //2. wait until print (0.5s) calc and print
-    while (!print);
-    print = false;
-    period_s = calc_digital_period(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
-    freq = 1 / period_s;
-
-    printf("Period is %.3lf s.\n", period_s);
-    printf("Frequency is %.3lf Hz.\n", freq);
+        int exp_true = log10(freq);
+        if (exp_true < 0) exp_true = 0;
+        int exp_vis = 3 * (exp_true / 3);
+        double mantissa = freq / pow(10, exp_vis);
+        snprintf(msg, sizeof(msg), "%4.*fE%dHZ", 3 - (exp_true % 3), mantissa, exp_vis);
+        display_set_msg(msg);
+        //simulate_three_body_problem();
+        //test_display_wave();
     
-    //3. ring doorbell
-    multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+
+
+        if (!pending_core0) continue; //pending flag set from core 0 
+        //1. if pending core 0 switch buffer 
+        pending_core0 = false;
+        core0_cur_buf ^= 1u;
+
+        //2. wait until print (0.5s) calc and print
+        while (!print);
+        print = false;
+        period_s = calc_digital_period(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
+        freq = 1 / period_s;
+        if (isinf(freq)) freq = 0;
+
+        printf("Period is %.3lf s.\n", period_s);
+        printf("Frequency is %.3lf Hz.\n", freq);
+
+        display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
+        
+        //3. ring doorbell
+        multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
 
 
     //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
     //     sleep_ms(1000);*/
-
-    //     //simulate_three_body_problem();
     }
     for(;;);
     

@@ -88,7 +88,7 @@ void init_pio(){
     */
     uint offset = pio_add_program(pio0, &clocked_input_program);
     uint sm = pio_claim_unused_sm(pio0, true);
-    clocked_input_program_init(pio0, sm, offset, sample_pins[0], NUM_SAMPLE_PINS);
+    //clocked_input_program_init(pio0, sm, offset, sample_pins[0], NUM_SAMPLE_PINS);
 }
 
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)

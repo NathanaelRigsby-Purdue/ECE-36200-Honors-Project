@@ -5,10 +5,10 @@
 //buf: buffer to read from 
 //buf_time: SAMPLE_TIME_US
 double calc_digital_period(uint32_t* buf, double buf_time) {
-    uint32_t rising_edge[BUF_LEN] = {0};
+    static uint32_t rising_edge[BUF_LEN] = {0};
 
     // finds rising edges in buffer
-    for (int i = 0; i < BUF_LEN - 1; i++) {   
+    for (int i = 0; i < BUF_LEN - 1; i++) {
         rising_edge[i] = ~buf[i] & ((buf[i] >> 1) | //if bit 0 and next bit 1, rising edge 
             (buf[i + 1] << (sizeof(buf[i]) * 8 - 1)));
     }
