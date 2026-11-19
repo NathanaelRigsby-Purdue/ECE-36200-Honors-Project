@@ -27,7 +27,6 @@
 static int16_t analog_buf[2][ANALOG_SAMPLES]; //2 buffers
 static volatile uint32_t buf_time_us[2]; //array to keep track of time 
 
-
 static int dma_chan;
 
 void init_adc_freerun() {
@@ -43,6 +42,7 @@ void analog_main_core1() {
     init_adc_freerun();
     int cur = 0;
 
+    //dma 
     dma_channel_config cfg = dma_channel_get_default_config(dma_chan);
     channel_config_set_transfer_data_size(&cfg, DMA_SIZE_16);
     channel_config_set_read_increment(&cfg, false);
@@ -52,6 +52,7 @@ void analog_main_core1() {
     for (;;) {
         adc_run(false);
         adc_fifo_drain();
+        //config dma
         dma_channel_configure(dma_chan, &cfg, analog_buf[cur], &adc_hw->fifo,
                               ANALOG_SAMPLES, true);
         uint32_t t0 = timer_hw->timerawl;
@@ -60,7 +61,7 @@ void analog_main_core1() {
         buf_time_us[cur] = timer_hw->timerawl - t0;
         adc_run(false);
 
-        for (int i = 0; i < ANALOG_SAMPLES; i++) analog_buf[cur][i] -= 2048;  // remove DC offset
+        for (int i = 0; i < ANALOG_SAMPLES; i++) analog_buf[cur][i] -= 0;  // remove DC offset
 
         multicore_fifo_push_blocking(cur);
         cur ^= 1;
@@ -97,9 +98,17 @@ static float calc_freq_analog(int16_t *voltages) {
     return (dominant_frequency);
 }
 
+static float average_voltage(int16_t *voltages){
+    float temp= 0;
+    for( int i =0; i < ANALOG_SAMPLES; i++){
+        temp += voltages[i]/(float)(1<<12) * 3.3;
+    }
+    return (temp/ANALOG_SAMPLES);
+}
+
 // core 0 - calculations 
 //////////////////////////////////////////////////////////////////////////////
-int main() {
+int analog_main() {
     stdio_init_all();
     sleep_ms(2000);
     multicore_launch_core1(analog_main_core1);
@@ -109,7 +118,12 @@ int main() {
         //read from buffer 
         uint32_t idx = multicore_fifo_pop_blocking(); //waits for finished buffer
         float freq = calc_freq_analog(analog_buf[idx]);
-        printf("freq: %.2f Hz\n", freq);
+        float avg_v = average_voltage(analog_buf[idx]);
+        float period = 1/freq;
+        printf("Freq:       %.2f Hz\n", freq);
+        printf("Period:       %.4f S\n", period);
+        printf("Avg Voltage:     %.2f V\n", avg_v);
+        printf("033[3A\r");
     }
 }
 
