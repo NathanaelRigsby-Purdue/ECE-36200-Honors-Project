@@ -4,12 +4,14 @@
 #include "pico/stdlib.h"
 #include "hardware/timer.h"
 #include "hardware/irq.h"
+#include "hardware/pio.h"
 //#include "hardware/adc.h" will need later for analog signals
 //#include "hardware/dma.h"
 #include "pico/multicore.h"
 #include "parameters.h"
 #include "shared_buf.h" //this is where the shared buffers are defined
 #include "core1.h"
+#include "sample.pio.h"
 
 /*
 * CORE 1 FUNCTIONS
@@ -79,10 +81,21 @@ void init_sample_timer(){
     hardware_alarm_set_target(1, timer_hw->timerawl + SAMPLE_TIME_US);
 }
 
+void init_pio(){
+    /*
+    https://github.com/raspberrypi/pico-examples/tree/master/pio/clocked_input
+    Use this as a reference. Currently doesn't use a digital timer, it's expecting a timer from another pin.
+    */
+    uint offset = pio_add_program(pio0, &clocked_input_program);
+    uint sm = pio_claim_unused_sm(pio0, true);
+    //clocked_input_program_init(pio0, sm, offset, sample_pins[0], NUM_SAMPLE_PINS);
+}
+
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)
 void main_core1(){
     init_sample_timer(); //initialize timer that triggers samples
     init_doorbell(); //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
+    init_pio(); //initialize pio for sampling
 
     for(;;){
         if (core1_cur_buf_full){
