@@ -1,0 +1,5 @@
+.program sample_pins
+.wrap_target
+sample_loop:
+    in pins, 4         ; Sample 4 bits from the configured IN pin into the ISR
+.wrap

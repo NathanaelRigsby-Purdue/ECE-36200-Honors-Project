@@ -5,7 +5,6 @@
 #include "hardware/timer.h"
 #include "hardware/irq.h"
 //#include "hardware/adc.h" will need later for analog signals
-//#include "hardware/dma.h"
 #include "pico/multicore.h"
 #include "parameters.h"
 #include "shared_buf.h" //this is where the shared buffers are defined
@@ -16,7 +15,7 @@
 #include <math.h>
 
 
-const uint32_t sample_pins[] = { 35 };
+const uint32_t sample_pins[] = { 35, 36, 37, 38 };
 
 /*
 * CORE 0 FUNCTIONS 
@@ -33,8 +32,9 @@ const uint32_t sample_pins[] = { 35 };
 // bool first_time = true;
 uint core0_cur_buf = 1;                   
 bool first_time = true;                   
-volatile bool pending_core0 = false;      
-static volatile bool print = false;       
+volatile bool pending_core0 = false;   
+volatile bool core0_busy = false;   
+static volatile bool print = false;        
 //////////////////////////////////////////////////////////////////////////////
 
 // handle a doorbell by setting pending flag to true, when core 1 rings core0's doorbell sets penging flag on core0 to true 
@@ -93,6 +93,7 @@ void init_gpio(){
     }
 }
 
+//add if analog or digital core 
 int main(){
     stdio_init_all();
     init_gpio();
@@ -174,29 +175,39 @@ int main(){
         display_set_msg(msg);
         //simulate_three_body_problem();
         //test_display_wave();
+
+        if (pending_core0 && !core0_busy){
+            pending_core0 = false;
+
+            if (!first_time){
+                core0_cur_buf ^= 1u;   
+            }
+            first_time = false;
+
+            //allow swapping!
+            pending_core1 = true;
+            multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+        }
+
+        if (print){
+            print = false;
+            core0_busy = true;
+            pending_core1 = false;
+
+            printf("buffer %d first thing is: %x\n", core0_cur_buf, buf[0].arr[0]);
+            printf("buffer %d second thing is: %x\n", core0_cur_buf,buf[0].arr[1]);
     
+            //period_s = calc_digital_period(buf[core0_cur_buf].arr, BUF_SAMPLES / SAMPLE_RATE) / 1000000.0;
+            //freq = (period_s > 0.0) ? (1.0 / period_s) : 0.0;
 
+            core0_busy = false;
+            pending_core1 = true;
 
-        if (!pending_core0) continue; //pending flag set from core 0 
-        //1. if pending core 0 switch buffer 
-        pending_core0 = false;
-        core0_cur_buf ^= 1u;
-
-        //2. wait until print (0.5s) calc and print
-        while (!print);
-        print = false;
-        period_s = calc_digital_period(buf[core0_cur_buf].arr, BUF_SAMPLES* SAMPLE_TIME_US) / 1000000; // calculate values
-        freq = 1 / period_s;
-        if (isinf(freq)) freq = 0;
-
-        printf("Period is %.3lf s.\n", period_s);
-        printf("Frequency is %.3lf Hz.\n", freq);
+            //printf("Period is %.3lf s.\n", period_s);
+            //printf("Frequency is %.3lf Hz.\n", freq);
+        }
 
         display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
-        
-        //3. ring doorbell
-        multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
-
 
     //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
     //     sleep_ms(1000);*/

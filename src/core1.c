@@ -6,12 +6,13 @@
 #include "hardware/irq.h"
 #include "hardware/pio.h"
 //#include "hardware/adc.h" will need later for analog signals
-//#include "hardware/dma.h"
+#include "hardware/dma.h"
+#include "hardware/clocks.h"
 #include "pico/multicore.h"
 #include "parameters.h"
 #include "shared_buf.h" //this is where the shared buffers are defined
 #include "core1.h"
-#include "sample.pio.h"
+#include "sample_pins.pio.h"
 
 /*
 * CORE 1 FUNCTIONS
@@ -26,7 +27,12 @@ uint core1_cur_buf = 0; //current buffer core 1 will write to
 // bool doorbell_rang = false; //only ring the doorbell once
 volatile bool pending_core1 = true;       
 volatile bool core1_cur_buf_full = false; 
-static bool doorbell_rang = false;        
+static volatile bool dma_done = false;
+static bool doorbell_rang = false;      
+static PIO g_pio = pio0; //get it? g_pio like gpio ha ha ha i'm so funny
+static uint sm = 0;  
+static uint dma_chan[2];
+static uint32_t word_count;     
 
 //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
 static void init_doorbell(){
@@ -35,83 +41,119 @@ static void init_doorbell(){
     irq_set_enabled(SIO_IRQ_BELL, true);
 }
 
-//take a sample when the interrupt is raised
-void sample_irq(){
-    int idx = buf[core1_cur_buf].idx_next;
+static void dma_buffer_filled_isr(){
+    uint cur_chan = dma_chan[core1_cur_buf];
 
-    // acknowledge the interrupt for ALARM1 on TIMER0
-    hw_set_bits(&timer_hw->intr, 1u << TIMER_INTR_ALARM_1_LSB);
-    
-    //buf[core1_cur_buf].arr[idx / 32] |= ((sio_hw->gpio_hi_in >> (sample_pins[0] - 32)) & 1u) << (idx % 32); //store sample in buffer
-    
-    uint word = idx / 32;
-    uint bit = idx % 32;
-    uint32_t sample = (sio_hw->gpio_hi_in >> (sample_pins[0] - 32)) & 1u;
-    buf[core1_cur_buf].arr[word] = (buf[core1_cur_buf].arr[word] & ~(1u << bit)) | (sample << bit);
-    
-    if (buf[core1_cur_buf].idx_next + 1 >= BUF_SAMPLES){
+    if (dma_hw -> ints0 & (1u << cur_chan)){
+        dma_hw -> ints0 = (1u << cur_chan);
+        dma_done;
         core1_cur_buf_full = true;
     }
-    buf[core1_cur_buf].idx_next = (buf[core1_cur_buf].idx_next + 1) % BUF_SAMPLES;
+}
 
-    /*
-    buf[core1_cur_buf][idx / 32] |= ((sio_hw->gpio_hi_in >> (sample_pins[0] - 32)) & 1u) << (idx % 32); //store sample in buffer
-    idx++;
-    if (idx >= BUF_LEN * 32){
-        idx = 0; //reset for next buffer
-        core1_cur_buf_full = true; //time to send a doorbell
+void init_pio(PIO pio, uint state_machine, uint base_pin){
+    g_pio = pio;
+    sm = state_machine;
+    
+    for(int i = 0; i < NUM_SAMPLE_PINS; i++){
+        pio_gpio_init(pio, base_pin + i);
     }
-    */
-    // reinitialize TIMER0 to fire ALARM1 after SAMPLE_TIME_US
-    hardware_alarm_set_target(1, timer_hw->timerawl + SAMPLE_TIME_US);
+    pio_sm_set_consecutive_pindirs(pio, sm, base_pin, NUM_SAMPLE_PINS, false); //set to input for sampling
+
+    //load program
+    uint offset = pio_add_program(pio, &sample_pins_program);
+
+    //configuration settings for the pio program
+    pio_sm_config config = sample_pins_program_get_default_config(offset);
+    sm_config_set_in_pins(&config, base_pin);
+
+    //configure input shifter to get 32 bits
+    sm_config_set_in_shift(&config, false, true, 32);
+
+    //set clock division for sample frequency (VERY IMPORTANT PART)
+    float clock_div = (float) clock_get_hz(clk_sys) / SAMPLE_RATE;
+    sm_config_set_clkdiv(&config, clock_div);
+
+    pio_sm_init(pio, sm, offset, &config);
+    pio_sm_set_enabled(pio, sm, true);
 }
 
-// initializes TIMER0 to sample the pin at regular intervals using ALARM1
-void init_sample_timer(){
-    // enable ALARM1 in TIMER0
-    hw_set_bits(&timer0_hw->inte, 1u << TIMER_INTE_ALARM_1_LSB);
+void init_pio_dma(PIO pio, uint sm){
+    word_count = BUF_SAMPLES / 32u;
+    uint dreq = pio_get_dreq(pio, sm, false);
 
-    // set up the sample_pin_irq handler
-    irq_set_exclusive_handler(TIMER0_IRQ_1, sample_irq);
+    //initialize 2 dmas
+    for(int i = 0; i < 2; i++){
+        dma_chan[i] = dma_claim_unused_channel(true);
+        dma_channel_config config = dma_channel_get_default_config(dma_chan[i]);
 
-    // enable TIMER0's IRQ 1
-    irq_set_enabled(TIMER0_IRQ_1, true);
+        //set up all dma settings
+        channel_config_set_transfer_data_size(&config, DMA_SIZE_32);
+        channel_config_set_read_increment(&config, false);
+        channel_config_set_write_increment(&config, true);
+        channel_config_set_dreq(&config, dreq);
+        channel_config_set_ring(&config, true, DMA_RING_SIZE);
+        channel_config_set_chain_to(&config, dma_chan[i]);
 
-    // initialize TIMER0 to fire ALARM1 after SAMPLE_TIME_US
-    hardware_alarm_set_target(1, timer_hw->timerawl + SAMPLE_TIME_US);
+        dma_channel_configure(dma_chan[i], &config, buf[i].arr, &pio -> rxf[sm], word_count, false);
+        dma_channel_set_irq0_enabled(dma_chan[i], true);
+    }
+
+    irq_set_exclusive_handler(DMA_IRQ_0, dma_buffer_filled_isr);
+    irq_set_enabled(DMA_IRQ_0, true);
+
+    core1_cur_buf = 0;
+    dma_done = false;
+    core1_cur_buf_full = false;
+    dma_channel_set_write_addr(dma_chan[0], buf[0].arr, false);
+    dma_channel_set_trans_count(dma_chan[0], word_count, false);
+    dma_channel_start(dma_chan[0]); //trigger first one
 }
 
-void init_pio(){
-    /*
-    https://github.com/raspberrypi/pico-examples/tree/master/pio/clocked_input
-    Use this as a reference. Currently doesn't use a digital timer, it's expecting a timer from another pin.
-    */
-    uint offset = pio_add_program(pio0, &clocked_input_program);
-    uint sm = pio_claim_unused_sm(pio0, true);
-    //clocked_input_program_init(pio0, sm, offset, sample_pins[0], NUM_SAMPLE_PINS);
+void swap_buffers(){
+    uint old_channel = dma_chan[core1_cur_buf];
+    uint new_buf = core1_cur_buf ^ 1u;
+    uint new_channel = dma_chan[new_buf];
+
+    dma_hw -> ch[old_channel].ctrl_trig &= ~(1u << 0); //disable old channel
+
+    while (dma_channel_is_busy(old_channel)) tight_loop_contents();
+    dma_hw -> ints0 = (1u << old_channel);
+
+    //get the old channel ready to write again
+    dma_channel_set_write_addr(old_channel, buf[core1_cur_buf].arr, false);
+    dma_channel_set_trans_count(old_channel, word_count, false);
+
+    //switch flags
+    core1_cur_buf = new_buf;
+    buf[core1_cur_buf].idx_next = 0;
+    core1_cur_buf_full = false;
+    dma_done = false;
+    doorbell_rang = false;
+    pending_core1 = false;
+
+    //enable new dma
+    dma_channel_set_write_addr(new_channel, buf[core1_cur_buf].arr, false);
+    dma_channel_set_trans_count(new_channel, word_count, false);
+    dma_hw -> ch[new_channel].ctrl_trig |= (1u << 0);
 }
 
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)
 void main_core1(){
-    init_sample_timer(); //initialize timer that triggers samples
     init_doorbell(); //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
-    init_pio(); //initialize pio for sampling
+    init_pio(pio0, 1, sample_pins[0]); //initialize pio for sampling
+    init_pio_dma(pio0, sm);
 
     for(;;){
-        if (core1_cur_buf_full){
+        if (core1_cur_buf_full && dma_done){
             if (!doorbell_rang){
                 multicore_doorbell_set_other_core(DOORBELL_NUM_CORE1_TO_CORE0);
                 doorbell_rang = true;
             }
             if (pending_core1){
-                pending_core1 = false;
-                core1_cur_buf ^= 1u;
-                doorbell_rang = false;
-                core1_cur_buf_full = false;
-                buf[core1_cur_buf].idx_next = 0;
+                swap_buffers();
             }
         }
     }
-
     for(;;); //just in case :)
 } 
