@@ -85,18 +85,18 @@ void init_print_timer() {
     hardware_alarm_set_target(0, timer_hw->timerawl + PRINT_TIME_US);
 }
 
-//initalize gpio sample pins as inputs
-void init_gpio(){
-    for (uint sample_pin_index = 0; sample_pin_index < NUM_SAMPLE_PINS; sample_pin_index++){
-        gpio_init(sample_pins[sample_pin_index]);
-        gpio_set_function(sample_pins[sample_pin_index], GPIO_FUNC_PIO0);
-    }
-}
+// //initalize gpio sample pins as inputs
+// void init_gpio(){
+//     for (uint sample_pin_index = 0; sample_pin_index < NUM_SAMPLE_PINS; sample_pin_index++){
+//         gpio_init(sample_pins[sample_pin_index]);
+//         gpio_set_function(sample_pins[sample_pin_index], GPIO_FUNC_PIO0);
+//     }
+// }
 
 //add if analog or digital core 
 int main(){
     stdio_init_all();
-    init_gpio();
+    //init_gpio();
     init_print_timer();
     init_doorbell();
     init_rotary_encoders();
@@ -194,12 +194,12 @@ int main(){
             core0_busy = true;
             pending_core1 = false;
 
-            printf("buffer %d first thing is: %x\n", core0_cur_buf, buf[0].arr[0]);
-            printf("buffer %d second thing is: %x\n", core0_cur_buf,buf[0].arr[1]);
+            //printf("buffer %d first thing is: %x\n", core0_cur_buf, buf[0].arr[0]);
+            //printf("buffer %d second thing is: %x\n", core0_cur_buf,buf[0].arr[1]);
     
             //period_s = calc_digital_period(buf[core0_cur_buf].arr, BUF_SAMPLES / SAMPLE_RATE) / 1000000.0;
             //freq = (period_s > 0.0) ? (1.0 / period_s) : 0.0;
-
+            
             core0_busy = false;
             pending_core1 = true;
 

@@ -138,13 +138,18 @@ void swap_buffers(){
     dma_hw -> ch[new_channel].ctrl_trig |= (1u << 0);
 }
 
+uint32_t test_pio(){
+    return pio_sm_get_blocking(g_pio, sm);
+}
+
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)
 void main_core1(){
     init_doorbell(); //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
     init_pio(pio0, 1, sample_pins[0]); //initialize pio for sampling
-    init_pio_dma(pio0, sm);
+    //init_pio_dma(pio0, sm);
 
     for(;;){
+        printf("%x\n", test_pio());
         if (core1_cur_buf_full && dma_done){
             if (!doorbell_rang){
                 multicore_doorbell_set_other_core(DOORBELL_NUM_CORE1_TO_CORE0);
@@ -154,6 +159,7 @@ void main_core1(){
                 swap_buffers();
             }
         }
+        sleep_ms(500);
     }
     for(;;); //just in case :)
 } 

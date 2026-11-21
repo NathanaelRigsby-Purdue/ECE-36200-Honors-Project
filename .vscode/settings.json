@@ -7,5 +7,6 @@
     },
     "github.copilot.editor.enableAutoCompletions": false,
     "github.copilot.inlineSuggest.enable": false,
-    "extensions.ignoreRecommendations": true
+    "extensions.ignoreRecommendations": true,
+    "cmake.sourceDirectory": "C:/Users/circu/Desktop/ece362_labs/honors-project/ECE-36200-Honors-Project/USB"
 }
