@@ -320,17 +320,18 @@ void init_spi_lcdtft_7seg () {
 }
 
 void display_init_dma() {
+    uint chan = dma_claim_unused_channel(true);
     // configure DMA channel 0 to read from msg & write to spi0's data register
-    dma_hw->ch[0].read_addr = (io_rw_32)msg;
-    dma_hw->ch[0].write_addr = (io_rw_32)&spi0_hw->dr;
+    dma_hw->ch[chan].read_addr = (io_rw_32)msg;
+    dma_hw->ch[chan].write_addr = (io_rw_32)&spi0_hw->dr;
     
     // configure DMA channel 0 to repeatedly transfer data packets
-    dma_hw->ch[0].transfer_count = DMA_CH0_TRANS_COUNT_MODE_VALUE_NORMAL << 28 | 0x8u << 0;
+    dma_hw->ch[chan].transfer_count = DMA_CH0_TRANS_COUNT_MODE_VALUE_NORMAL << 28 | 0x8u << 0;
 
     // configure & enable DMA channel 0 to trigger upon spi0's TX DREQ & wrap transfer 16 halfword-sized data packets
-    dma_hw->ch[0].ctrl_trig = 0x0;
+    dma_hw->ch[chan].ctrl_trig = 0x0;
     uint32_t temp = DREQ_SPI0_TX << 17 | 0 << 13 | 4 << 8 | 1 << 4 | DMA_CH0_CTRL_TRIG_DATA_SIZE_VALUE_SIZE_HALFWORD << 2 | DMA_CH0_CTRL_TRIG_EN_BITS << 0;
-    dma_hw->ch[0].ctrl_trig = temp;
+    dma_hw->ch[chan].ctrl_trig = temp;
 }
 
 extern char font[]; // Font mapping for 7-segment display
