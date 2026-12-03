@@ -144,6 +144,15 @@ double calc_digital_period3 (uint32_t* buf, double buf_len, double buf_time) {
     return 0.0;
 }
 
+uint8_t flip_bits(uint8_t sample){
+    uint8_t new = 0;
+    for(int i = 0; i < 8; i++){
+        new |= ((sample & (1u << (7 - i))) >> (7 - i)) << i;
+    }
+
+    return new;
+}
+
 //return data bits of a uart signal given the start bit location in a buffer
 uint8_t uart_logic_analyzer(uart_config uart_type, sample_buf buf, uint channel, int start_word, int starting_bit, bool* success){
     uint8_t word = 0;
@@ -199,13 +208,4 @@ uint8_t uart_logic_analyzer(uart_config uart_type, sample_buf buf, uint channel,
     }
 
     return flip_bits(word);
-}
-
-uint8_t flip_bits(uint8_t sample){
-    uint8_t new = 0;
-    for(int i = 0; i < 8; i++){
-        new |= ((sample & (1u << (7 - i))) >> (7 - i)) << i;
-    }
-
-    return new;
 }
