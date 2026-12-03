@@ -20,7 +20,21 @@ typedef struct all_stats{
 } buf_stats;
 
 void update_buf_stats(sample_buf* buf, buf_stats* output){
-    
+    double duty_cycle[NUM_SAMPLE_PINS] = {0};
+    double frequency[NUM_SAMPLE_PINS] = {0};
+    double period[NUM_SAMPLE_PINS] = {0};
+
+    //calc stuff here
+    for(int i = 0; i < NUM_SAMPLE_PINS; i++){
+        
+    }
+
+    for(int i = 0; i < NUM_SAMPLE_PINS; i++){
+        frequency[i] = 1. / period[i];
+        output -> ch[i].duty_cycle = duty_cycle[i];
+        output -> ch[i].freq = frequency[i];
+        output -> ch[i].period = period[i];
+    }
 }
 
 //buf: buffer to read from 
