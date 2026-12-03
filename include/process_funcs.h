@@ -48,7 +48,7 @@ double calc_digital_period(uint32_t* buf, int len) {
         if (ending_index != -1) break; //breaks after finding last rising edge
     }
 
-    return (((ending_index - starting_index) / (double) num_cycles) * 1e6) / (double) SAMPLE_RATE_PER_CHANNEL;
+    return (((ending_index - starting_index) / (double) num_cycles) * 1e6) / (double) SAMPLE_RATE;
 }
 
 double calc_positive_period(uint32_t* buf, int len) {

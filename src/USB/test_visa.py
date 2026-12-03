@@ -1,4 +1,3 @@
-
 #pip install pyvisa pyvisa-py pyusb libusb-package numpy matplotlib
 
 import time
@@ -82,22 +81,26 @@ else:
     print(f"{counts.size} samples, {t_ms[-1]:.2f} ms span, "
           f"min {volts.min():.3f} V, max {volts.max():.3f} V")
 
+    #adjusts trigger position 
+    volts_trigger = []
+    trigger_t_ms = []
     trigger_found = False
+    i=0
     for v in volts:
         if v > trigger and not trigger_found:
             trigger_found= True
         elif trigger_found:
             # save to list 
-            # volts_trigger[]
+            volts_trigger.append(v)
+            trigger_t_ms.append(t_ms[i])
+        i+=1
         
-    #volts_trigger = [V for V in volts if V >= trigger]
-
-    plt.plot(t_ms, volts_trigger)
-    plt.plot(t_ms, trigger, label="trigger level", linestyle="--")
+    plt.plot(trigger_t_ms, volts_trigger) #triggered waveform
+    plt.plot(trigger_t_ms, trigger, label="trigger level", linestyle="--") #flat trigger line
     plt.xlabel("Time (ms)")
     plt.ylabel("Voltage (V)")
     plt.title("Captured waveform")
     plt.grid(True)
     plt.show()                         
 
-inst.close() #
+inst.close() #LAST step 
