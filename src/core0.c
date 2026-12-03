@@ -13,7 +13,6 @@
 #include "test_waves.h"
 #include <math.h>
 
-
 const uint32_t sample_pins[] = { 35, 36, 37, 38 };
 
 /*

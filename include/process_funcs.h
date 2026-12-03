@@ -9,6 +9,20 @@ typedef struct uart_format{
     float stop;
 } uart_config;
 
+typedef struct channel_stats{
+    double period; //in microseconds
+    double freq; //in Hz
+    double duty_cycle; //in %
+} ch_stats;
+
+typedef struct all_stats{
+    ch_stats ch[NUM_SAMPLE_PINS];
+} buf_stats;
+
+void update_buf_stats(sample_buf* buf, buf_stats* output){
+    
+}
+
 //buf: buffer to read from 
 //buf_time: SAMPLE_TIME_US
 double calc_digital_period(uint32_t* buf, double buf_time) {
