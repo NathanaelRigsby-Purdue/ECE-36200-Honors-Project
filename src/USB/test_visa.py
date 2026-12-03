@@ -1,7 +1,6 @@
-"""Connect to the scope over USBTMC, run SCPI checks, then plot a waveform.
 
-pip install pyvisa pyvisa-py pyusb libusb-package numpy matplotlib
-"""
+#pip install pyvisa pyvisa-py pyusb libusb-package numpy matplotlib
+
 import time
 import numpy as np
 import matplotlib.pyplot as plt
@@ -34,6 +33,12 @@ print("*IDN? ->", inst.query("*IDN?"))
 #-------------------------------------------------------------------------------
 # SCPI COMMAND TESTS
 #-------------------------------------------------------------------------------
+trigger = 3.3
+while (trigger < -3.3 or trigger > 3.3):
+    trigger = input("Trigger level: ")
+    if (trigger>3.3):
+        print("Input a value between the waveform range")
+
 inst.write("RUN")                      # no response expected, so use write()
 time.sleep(0.3)                        # give core 1 time to start capturing
 print("ACQ:STAT? ->", inst.query("ACQ:STAT?"))
@@ -77,53 +82,22 @@ else:
     print(f"{counts.size} samples, {t_ms[-1]:.2f} ms span, "
           f"min {volts.min():.3f} V, max {volts.max():.3f} V")
 
-    plt.plot(t_ms, volts)
+    trigger_found = False
+    for v in volts:
+        if v > trigger and not trigger_found:
+            trigger_found= True
+        elif trigger_found:
+            # save to list 
+            # volts_trigger[]
+        
+    #volts_trigger = [V for V in volts if V >= trigger]
+
+    plt.plot(t_ms, volts_trigger)
+    plt.plot(t_ms, trigger, label="trigger level", linestyle="--")
     plt.xlabel("Time (ms)")
     plt.ylabel("Voltage (V)")
     plt.title("Captured waveform")
     plt.grid(True)
-    plt.show()                         # blocks until you close the window
+    plt.show()                         
 
-inst.close()
-
-# import pyvisa
-
-# # 1. Initialize the Resource Manager
-# # entry pt to discover new instrument (ie sillyscope) over USB
-# # automatically locates system's default VISA backend library (ie NI_VISA) or pure python-VISA 
-# # '@py' selects pyVISA-py backend so it should not try to use NI_VISA
-# rm = pyvisa.ResourceManager('@py')
-
-# # 2. List all connected instrument addresses
-# resources = rm.list_resources()
-# print(resources)
-
-# # 3. Open a connection to a specific instrument and query its ID (Set USB VID and PID)
-# usb = None # if none exit 
-# for r in resources:
-#     if (r.startswith("USB") and "51966" in r or "0XCAFE" in r.upper()): #hex and decimal  
-#         usb = r
-# if usb is None:
-#     raise SystemExit("No 0XCAFE device found")
-
-# # 4. open instrument 
-# # returns an instrument object representing that connected device
-# # allows us to talk to the board over USB using SCPI commands 
-# inst = rm.open_resource(usb) 
-
-# print(inst.query("*IDN?"))  # Ask the instrument to identify itself
-
-# #-------------------------------------------------------------------------------
-# # CALL NEW COMMNANDS MADE W SCPI HERE 
-# #-------------------------------------------------------------------------------
-# import time
-# print(inst.query("*IDN?"))
-# inst.write("RUN");  time.sleep(0.3)
-# print(inst.query("ACQ:STAT?"))
-# print(inst.query("MEAS:FREQ?"), inst.query("MEAS:VOLT:AVER?"))
-# inst.write("STOP"); time.sleep(0.1)
-# print(inst.query("ACQ:STAT?"))
-# print(inst.query("SYST:ERR?"))
-
-# # LAST STEP
-# inst.close() #last step, Closes the VISA session and marks the handle as invalid.
+inst.close() #
