@@ -210,7 +210,7 @@ static void process_buffer(uint32_t msg)
 // Entry point on core 0. Call this instead of the old analog_main().
 // NOTE: call tusb_init() exactly once in the whole program; remove it here if
 // main() already does it.
-int main(void)
+int main_analog_dot_c(void)
 {
     stdio_uart_init();                      // NOT stdio_init_all(): USB belongs to TinyUSB
     scope_ctrl_init();                      // must happen before core 1 starts

@@ -307,17 +307,17 @@ void ssd_init_spi() {
 
 
 void init_spi_lcdtft_7seg () {
-    gpio_set_function(PIN_TFTLCD_CS, GPIO_FUNC_SIO);
+    gpio_set_function(PIN_TFTLCD_CSn, GPIO_FUNC_SIO);
     gpio_set_function(PIN_TFTLCD_DC, GPIO_FUNC_SIO);
     gpio_set_function(PIN_TFTLCD_nRESET, GPIO_FUNC_SIO);
     gpio_set_function(PIN_7SEG_CSn, GPIO_FUNC_SIO);
 
-    gpio_set_dir(PIN_TFTLCD_CS, GPIO_OUT);
+    gpio_set_dir(PIN_TFTLCD_CSn, GPIO_OUT);
     gpio_set_dir(PIN_TFTLCD_DC, GPIO_OUT);
     gpio_set_dir(PIN_TFTLCD_nRESET, GPIO_OUT);
     gpio_set_dir(PIN_7SEG_CSn, GPIO_OUT);
 
-    gpio_put(PIN_TFTLCD_CS, 1); // CS high
+    gpio_put(PIN_TFTLCD_CSn, 1); // CS high
     gpio_put(PIN_TFTLCD_DC, 0); // DC low
     gpio_put(PIN_TFTLCD_nRESET, 1); // nRESET high
     gpio_put(PIN_7SEG_CSn, 1);

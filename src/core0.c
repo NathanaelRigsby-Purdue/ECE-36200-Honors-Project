@@ -12,10 +12,10 @@
 #include "core1.h" // links core1.c to core0.c
 #include "process_funcs.h"
 #include "peripherals.h"
-#include "test_waves.h"
+//#include "test_waves.h"
 #include <math.h>
 
-// const uint32_t sample_pins[] = { 35, 36, 37, 38 };
+const uint32_t sample_pins[] = { 35, 36, 37, 38 };
 
 // /*
 // * CORE 0 FUNCTIONS 
@@ -86,7 +86,7 @@ void init_gpio(){
     }
 }
 
-int main(){
+int main() {
     stdio_init_all();
     init_gpio();
     init_print_timer();
@@ -168,7 +168,7 @@ int main(){
     
 
 
-        if (!pending_core0) continue; //pending flag set from core 0 
+        /*if (!pending_core0) continue; //pending flag set from core 0 
         //1. if pending core 0 switch buffer 
         pending_core0 = false;
         core0_cur_buf ^= 1u;
@@ -186,7 +186,7 @@ int main(){
         display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
         
         //3. ring doorbell
-        multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+        multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);*/
 
 
     //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
@@ -194,5 +194,5 @@ int main(){
     }
     for(;;);
     
-//     return 0;
-// }
+    return 0;
+}

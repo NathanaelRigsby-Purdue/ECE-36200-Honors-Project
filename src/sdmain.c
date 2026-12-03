@@ -58,7 +58,7 @@ void command_shell();
 
 int sd_main() {
     stdio_init_all();
-    init_gpio();
+    //init_gpio();
     //setbuf(stdout, NULL);
     sleep_ms(5000);
     printf("dsad\n");
