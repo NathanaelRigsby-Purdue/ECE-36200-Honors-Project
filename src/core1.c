@@ -133,7 +133,7 @@ void swap_buffers(){
     dma_channel_set_trans_count(new_channel, DMA_WORD_COUNT, false);
     dma_channel_start(new_channel);
 
-    sio_hw -> gpio_togl = (1u << 25); //toggle the blue light as an indicator of the buffer swapping
+    //sio_hw -> gpio_togl = (1u << 25); //toggle the blue light as an indicator of the buffer swapping
 }
 
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)
@@ -142,8 +142,9 @@ void main_core1(){
     init_pio(pio0, 0, sample_pins[0]); //initialize pio for sampling
     init_pio_dma(g_pio, sm);
 
-    gpio_init(25);
-    gpio_set_dir(25, true);
+    //buffer swap indicator light
+    // gpio_init(25);
+    // gpio_set_dir(25, true);
 
     for(;;){
         if (core1_cur_buf_full && dma_done){

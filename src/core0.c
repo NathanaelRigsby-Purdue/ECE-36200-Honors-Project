@@ -86,12 +86,18 @@ int main(){
     init_doorbell();
     init_rotary_encoders();
     init_rotary_encoders_irq();
-
     multicore_launch_core1(main_core1);
+
+    uart_config uart_type = {
+        .baud = 1000000,
+        .data_size = 8,
+        .parity = UART_PARITY_NONE,
+        .stop = 1
+    };
 
     setbuf(stdout, NULL);
 
-    sleep_ms(1000);
+    sleep_ms(500);
 
     printf("Hello World\n");
     
@@ -113,7 +119,7 @@ int main(){
     };*/
 
     char msg[10];
-
+        
     while (true) {
         double period_s = 0;
         static double freq = 0;
@@ -140,6 +146,7 @@ int main(){
     
             //put things to print/display here
             // PRINT THIS
+            //uart_logic_analyzer()
         }
 
         display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
