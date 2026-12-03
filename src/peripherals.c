@@ -1,16 +1,9 @@
-#include "pico/stdlib.h"
 #include "peripherals.h"
-#include "hardware/spi.h"
-#include "hardware/pwm.h"
-#include "hardware/dma.h"
-#include "lcd.h"
-#include <stdio.h>
-#include <string.h>
-#include <math.h>
+#include "hardware/pio.h"
 
 //////////////////////////////////////////////////////////////////////////////
 
-/* Rotary Encoders */
+// ROTARY ENCODERS //
 
 //0 is farther from the proton, 1 is closer to the proton
 RotaryEncoder rotary_encoder[2] = {
@@ -18,18 +11,25 @@ RotaryEncoder rotary_encoder[2] = {
     {.rotation = 0, .held = false}
 };
 
-void rotary_encoder_irq(uint gpio, uint32_t events) {
+uint32_t time_of_last_update;
+
+void rotenc_isr(uint gpio, uint32_t events) {
     gpio_acknowledge_irq(gpio, events);
+
+    if (time_of_last_update - time_us_32() < 100000) return;
+    time_of_last_update = time_us_32();
 
     switch (gpio) {
         case PIN_RE1_A:
             rotary_encoder[0].rotation += (gpio_get(PIN_RE1_B) ? 1 : -1) * (events & GPIO_IRQ_EDGE_FALL ? 1 : -1);
+            ch_scroll += ch_zoom * (gpio_get(PIN_RE1_B) ? 1 : -1) * (events & GPIO_IRQ_EDGE_FALL ? 1 : -1);
             break;
         case PIN_RE1_E:
             rotary_encoder[0].held = events & GPIO_IRQ_EDGE_RISE;
             break;
         case PIN_RE2_A:
             rotary_encoder[1].rotation += (gpio_get(PIN_RE2_B) ? 1 : -1) * (events & GPIO_IRQ_EDGE_FALL ? 1 : -1);
+            ch_zoom *= pow(1.1f, (gpio_get(PIN_RE2_B) ? 1 : -1) * (events & GPIO_IRQ_EDGE_FALL ? -1 : 1));
             break;
         case PIN_RE2_E:
             rotary_encoder[1].held = events & GPIO_IRQ_EDGE_RISE;
@@ -37,17 +37,18 @@ void rotary_encoder_irq(uint gpio, uint32_t events) {
         default:
             break;
     }
+    printf("ds");
 }
 
-void init_rotary_encoders_irq() {
+void rotenc_init_irq() {
     //had to increase PICO_MAX_SHARED_IRQ_HANDLERS from 4 to 5
-    gpio_set_irq_enabled_with_callback(PIN_RE1_A, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, rotary_encoder_irq);
-    gpio_set_irq_enabled_with_callback(PIN_RE1_E, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, rotary_encoder_irq);
-    gpio_set_irq_enabled_with_callback(PIN_RE2_A, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, rotary_encoder_irq);
-    gpio_set_irq_enabled_with_callback(PIN_RE2_E, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, rotary_encoder_irq);
+    gpio_set_irq_enabled_with_callback(PIN_RE1_A, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, rotenc_isr);
+    gpio_set_irq_enabled_with_callback(PIN_RE1_E, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, rotenc_isr);
+    gpio_set_irq_enabled_with_callback(PIN_RE2_A, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, rotenc_isr);
+    gpio_set_irq_enabled_with_callback(PIN_RE2_E, GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE, true, rotenc_isr);
 }
 
-void init_rotary_encoders() {
+void rotenc_init() {
     gpio_init(PIN_RE1_A);
     gpio_init(PIN_RE1_B);
     gpio_init(PIN_RE1_E);
@@ -63,20 +64,22 @@ void init_rotary_encoders() {
     gpio_set_dir(PIN_RE2_E, GPIO_IN);
 }
 
+// ROTARY ENCODERS //
+
 //////////////////////////////////////////////////////////////////////////////
 
-/* TFT LCD Display */
+// TFT LCD DISPLAY //
 
-void init_spi_lcd() {
-    gpio_set_function(PIN_TFTLCD_CS, GPIO_FUNC_SIO);
+void tftlcd_init_spi() {
+    gpio_set_function(PIN_TFTLCD_CSn, GPIO_FUNC_SIO);
     gpio_set_function(PIN_TFTLCD_DC, GPIO_FUNC_SIO);
     gpio_set_function(PIN_TFTLCD_nRESET, GPIO_FUNC_SIO);
 
-    gpio_set_dir(PIN_TFTLCD_CS, GPIO_OUT);
+    gpio_set_dir(PIN_TFTLCD_CSn, GPIO_OUT);
     gpio_set_dir(PIN_TFTLCD_DC, GPIO_OUT);
     gpio_set_dir(PIN_TFTLCD_nRESET, GPIO_OUT);
 
-    gpio_put(PIN_TFTLCD_CS, 1); // CS high
+    gpio_put(PIN_TFTLCD_CSn, 1); // CS high
     gpio_put(PIN_TFTLCD_DC, 0); // DC low
     gpio_put(PIN_TFTLCD_nRESET, 1); // nRESET high
 
@@ -87,7 +90,7 @@ void init_spi_lcd() {
     spi_set_format(spi1, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
 }
 
-void lcdtft_init() {
+void tftlcd_init() {
     //init_spi_lcd();
     LCD_Setup();
     LCD_Clear(0x0000); // Clear the screen to black
@@ -98,16 +101,16 @@ void lcdtft_init() {
     #define SOFTENING  5.0f   // Prevents extreme forces at close range
 
     // Colors as per the 16-bit RGB565 specification.
-    #define BLACK      0x0000
-    #define RED        0xF800
+    //#define BLACK      0x0000
+    //#define RED        0xF800
     #define LIME       0x07E0   // brighter green
-    #define BLUE       0x001F
+    //#define BLUE       0x001F
 
     // Clear everything so we start from scratch
     LCD_Clear(BLACK);
 }
 
-void simulate_three_body_problem() {
+void tftlcd_simulate_three_body_problem() {
     // Make things easier to keep track of for each "body".
     typedef struct {
         float x, y, vx, vy, mass;
@@ -164,7 +167,7 @@ void simulate_three_body_problem() {
     sleep_ms(1);
 }
 
-int display_wave(uint wave_num, int32_t* samples, uint len, float vertical_scale) {
+/*int tftlcd_display_wave(uint wave_num, int32_t* samples, uint len, float vertical_scale) {
     if (wave_num < 0 || wave_num > 3) return 1;
     if (len < 0) return 1;
     if (len > LCD_W) len = LCD_W;
@@ -176,27 +179,38 @@ int display_wave(uint wave_num, int32_t* samples, uint len, float vertical_scale
     }
     
     return 0;
-}
+}*/
 
-#define NUM_DATA_POINTS 150
-void test_display_wave() {
-    int32_t samples [NUM_DATA_POINTS];
-    for (int i = 0; i < NUM_DATA_POINTS; i++) {
+/*void tftlcd_display_test_wave() {
+    int32_t samples [TEST_WAVE_NUM_DATA_POINTS];
+    for (int i = 0; i < TEST_WAVE_NUM_DATA_POINTS; i++) {
         samples[i] = 20 * sin(i / 15.0);
     }
-    display_wave(0, samples, NUM_DATA_POINTS, 1);
-}
+    display_wave(0, samples, TEST_WAVE_NUM_DATA_POINTS, 1);
+}*/
 
-void display_wave_digital(uint32_t* samples, uint len) {
-    LCD_Clear(WHITE);
-
-    uint display_len = (32 * len < LCD_W) ? 32 * len : LCD_W;
-    for (int i = 0; i < display_len - 1; i++) {
-        LCD_DrawLine(i, LCD_H / 2 + (samples[i / 32] >> (i % 32) & 1u) * LCD_H / 4, i+1, LCD_H / 2 + (samples[(i+1) / 32] >> ((i+1) % 32) & 1u) * LCD_H / 4, RED);
+u16 get_ch_color(uint ch_num) {
+    switch (ch_num) {
+        case 0:
+            return YELLOW;
+        case 1:
+            return GREEN;
+        case 2:
+            return BLUE;
+        case 3:
+            return MAGENTA;
+        default:
+            return RED;
     }
 }
 
+
+
+// TFT LCD DISPLAY //
+
 //////////////////////////////////////////////////////////////////////////////
+
+// DACs //
 
 #define N 1000 // Size of the wavetable
 short int wavetable[N];
@@ -207,12 +221,12 @@ int step1 = 0;
 int offset1 = 0;
 int volume = 2400;
 
-void init_wavetable(void) {
+void dacs_init_wavetable(void) {
     for(int i=0; i < N; i++)
         wavetable[i] = (16383 * sin(2 * M_PI * i / N)) + 16384;
 }
 
-void dac1_pwm_handler() {
+void dacs_dac1_pwm_handler() {
     // get GPIO pin 36's PWM slice number
     uint slice_num = pwm_gpio_to_slice_num(PIN_DAC1);
 
@@ -237,7 +251,7 @@ void dac1_pwm_handler() {
     pwm_set_gpio_level(PIN_DAC1, samp);
 }
 
-void init_dac(uint pin, uint irq_num, uint rate, void (*handler)(void)) {
+void dacs_dac_init(uint pin, uint irq_num, uint rate, void (*handler)(void)) {
     gpio_set_function(pin, GPIO_FUNC_PWM);
 
     uint slice_num = pwm_gpio_to_slice_num(pin);
@@ -257,12 +271,16 @@ void init_dac(uint pin, uint irq_num, uint rate, void (*handler)(void)) {
     pwm_set_enabled(slice_num, true);
 }
 
-void init_dacs() {
-    init_dac(PIN_DAC1, PWM_IRQ_WRAP_0, DAC1_RATE, dac1_pwm_handler);
-    //init_dac(PIN_DAC2, PWM_IRQ_WRAP_1, DAC2_RATE, dac2_pwm_handler);
+void dacs_init() {
+    init_dac(PIN_DAC1, PWM_IRQ_WRAP_0, DAC1_RATE, dacs_dac1_pwm_handler);
+    //init_dac(PIN_DAC2, PWM_IRQ_WRAP_1, DAC2_RATE, dacs_dac2_pwm_handler);
 }
 
+// DACs //
+
 //////////////////////////////////////////////////////////////////////////////
+
+// 7-SEGMENT DISPLAY //
 
 uint16_t __attribute__((aligned(16))) msg[8] = {
     (0 << 8) | 0x3F, // seven-segment value of 0
@@ -275,51 +293,36 @@ uint16_t __attribute__((aligned(16))) msg[8] = {
     (7 << 8) | 0x07, // seven-segment value of 7
 };
 
-void display_init_spi() {
-    // initialize spi0
-    spi_init(spi0, 0);
-
+void ssd_init_spi() {
     // set the functions of the 7-segment GPIO pins to SPI
-    //gpio_set_function(PIN_7SEG_SCK, GPIO_FUNC_SPI);
     gpio_set_function(PIN_7SEG_CSn, GPIO_OUT);
-    //gpio_set_function(PIN_7SEG_TX,  GPIO_FUNC_SPI);
-
-    // set spi0's baudrate to 125kHz
-    spi_set_baudrate(spi0, 125000);
-
-    // configure the format of SPI communication
-    spi_set_format(spi0, 16, 0, 0, SPI_MSB_FIRST);
-}
-
-
-void init_spi_lcdtft_7seg () {
-    gpio_set_function(PIN_TFTLCD_CS, GPIO_FUNC_SIO);
-    gpio_set_function(PIN_TFTLCD_DC, GPIO_FUNC_SIO);
-    gpio_set_function(PIN_TFTLCD_nRESET, GPIO_FUNC_SIO);
-    gpio_set_function(PIN_7SEG_CSn, GPIO_FUNC_SIO);
-
-    gpio_set_dir(PIN_TFTLCD_CS, GPIO_OUT);
-    gpio_set_dir(PIN_TFTLCD_DC, GPIO_OUT);
-    gpio_set_dir(PIN_TFTLCD_nRESET, GPIO_OUT);
-    gpio_set_dir(PIN_7SEG_CSn, GPIO_OUT);
-
-    gpio_put(PIN_TFTLCD_CS, 1); // CS high
-    gpio_put(PIN_TFTLCD_DC, 0); // DC low
-    gpio_put(PIN_TFTLCD_nRESET, 1); // nRESET high
-    gpio_put(PIN_7SEG_CSn, 1);
-
-    gpio_set_function(PIN_TFTLCD_SCK, GPIO_FUNC_SPI);
-    gpio_set_function(PIN_TFTLCD_SDI, GPIO_FUNC_SPI);
-    spi_init(spi1, 100 * 1000 * 1000);
-    spi_set_format(spi1, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
-
     gpio_set_function(PIN_7SEG_SCK, GPIO_FUNC_SPI);
     gpio_set_function(PIN_7SEG_TX, GPIO_FUNC_SPI);
-    spi_init(spi0, 125000);
-    spi_set_format(spi0, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
+
+    // initialize spi0 with a baudrate of 125kHz
+    spi_init(spi0, 125 * 1000);
+
+    // configure the format of SPI communication
+    spi_set_format(spi0, 16, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
 }
 
-void display_init_dma() {
+bool ssd_timer_cb(repeating_timer_t *rt) {
+    static int idx = 0;
+    gpio_put(PIN_7SEG_CSn, 0);
+    spi_write16_blocking(spi0, &msg[idx], 1);
+    gpio_put(PIN_7SEG_CSn, 1);
+    idx = (idx + 1) % 8;
+    return true;
+}
+
+// Call this once during setup (1000 us = 1 kHz digit scan rate)
+void ssd_start_refresh() {
+    irq_set_priority(TIMER0_IRQ_0, 0x00);
+    static repeating_timer_t timer;
+    add_repeating_timer_us(-1000, ssd_timer_cb, NULL, &timer);
+}
+
+void ssd_init_dma() {
     // configure DMA channel 0 to read from msg & write to spi0's data register
     dma_hw->ch[0].read_addr = (io_rw_32)msg;
     dma_hw->ch[0].write_addr = (io_rw_32)&spi0_hw->dr;
@@ -333,10 +336,62 @@ void display_init_dma() {
     dma_hw->ch[0].ctrl_trig = temp;
 }
 
+void ssd_init_pio_dma() {
+    PIO pio = pio1;
+    uint sm = pio_claim_unused_sm(pio, true);
+
+    // Build a 4-instruction program:
+    // side-set pins: bit 0 = SCK, bit 1 = CSn (must be consecutive GPIOs if using 2-bit sideset,
+    // OR use SET pin for CSn and 1-bit SIDESET for SCK so CSn can be ANY pin!)
+    uint16_t prog[5];
+    prog[0] = pio_encode_set(pio_pins, 1) | pio_encode_sideset(1, 0);          // CSn = 1, SCK = 0
+    prog[1] = pio_encode_pull(false, true) | pio_encode_sideset(1, 0);         // Pull 16-bit word
+    prog[2] = pio_encode_set(pio_pins, 0) | pio_encode_sideset(1, 0);          // CSn = 0, SCK = 0
+    prog[3] = pio_encode_out(pio_pins, 1) | pio_encode_sideset(1, 0);          // Shift 1 bit, SCK = 0
+    prog[4] = pio_encode_jmp_not_osre(3) | pio_encode_sideset(1, 1);           // Loop 16x with SCK = 1
+
+    struct pio_program program = {
+        .instructions = prog,
+        .length = 5,
+        .origin = -1,
+    };
+    uint offset = pio_add_program(pio, &program);
+
+    pio_sm_config c = pio_get_default_sm_config();
+    sm_config_set_wrap(&c, offset, offset + 4);
+    sm_config_set_out_pins(&c, PIN_7SEG_TX, 1);
+    sm_config_set_set_pins(&c, PIN_7SEG_CSn, 1);      // ANY GPIO pin for CSn!
+    sm_config_set_sideset_pins(&c, PIN_7SEG_SCK);     // ANY GPIO pin for SCK!
+    sm_config_set_sideset(&c, 1, false, false);
+    sm_config_set_out_shift(&c, false, false, 16);    // MSB-first, 16-bit threshold
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, 150.0f);                 // 150 MHz / 150 = 1 MHz PIO clock (~500 kHz SCK)
+
+    pio_gpio_init(pio, PIN_7SEG_TX);
+    pio_gpio_init(pio, PIN_7SEG_SCK);
+    pio_gpio_init(pio, PIN_7SEG_CSn);
+    pio_sm_set_consecutive_pindirs(pio, sm, PIN_7SEG_TX, 1, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, PIN_7SEG_SCK, 1, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, PIN_7SEG_CSn, 1, true);
+
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+
+    // Point your existing endless DMA channel 0 to PIO TX FIFO instead of spi0!
+    dma_hw->ch[0].read_addr = (io_rw_32)msg;
+    dma_hw->ch[0].write_addr = (io_rw_32)&pio->txf[sm];
+    dma_hw->ch[0].transfer_count = (DMA_CH0_TRANS_COUNT_MODE_VALUE_ENDLESS << 28) | 8u;
+    dma_hw->ch[0].ctrl_trig = (pio_get_dreq(pio, sm, true) << 17)
+
+                            | (0 << 13) | (4 << 8) | (1 << 4)
+                            | (DMA_CH0_CTRL_TRIG_DATA_SIZE_VALUE_SIZE_HALFWORD << 2)
+                            | (DMA_CH0_CTRL_TRIG_EN_BITS << 0);
+}
+
 extern char font[]; // Font mapping for 7-segment display
 
-void display_set_msg(char message[8]) {
-    int dp_found = 0; 
+void ssd_set_msg(char message[8]) {
+    int dp_found = 0;
     int out_idx = 0;
     for (int i = 0; i < 9 && message[i] != '\0'; i++) {
         if (message[i] == '.') {
@@ -344,13 +399,14 @@ void display_set_msg(char message[8]) {
                 continue; // Ignore additional decimal points
             }
             if (out_idx > 0) {
-                msg[out_idx - 1] |= (1 << (7 + 8)); // Set decimal point bit
+                //msg[out_idx - 1] |= (1 << (7 + 8)); // Set decimal point bit
+                msg[out_idx - 1] |= (1 << (7)); // Set decimal point bit
             }
             dp_found = 1;
         } else {
-            uint16_t seg = font[(unsigned char)message[i]] << 8;
+            uint16_t seg = font[(unsigned char)message[i]];
             // Insert position bits at bits 8-10
-            seg |= (out_idx & 0x7);
+            seg |= (out_idx & 0x7) << 8;
             msg[out_idx] = seg;
             out_idx++;
         }
@@ -363,7 +419,209 @@ void display_set_msg(char message[8]) {
 
     static int idx = 0;
     gpio_put(PIN_7SEG_CSn, 0);
-    spi_write_blocking(spi0, msg + idx, 2);
+    spi_write16_blocking(spi0, msg + idx, 1);
     gpio_put(PIN_7SEG_CSn, 1);
     idx = (idx + 1) % 8;
 }
+
+// 7-SEGMENT DISPLAY //
+
+//////////////////////////////////////////////////////////////////////////////
+
+// KEYPAD //
+
+int keypad_col = -1;
+bool keypad_state[16] = {0};
+const char keypad_keymap[17] = "><v^Y9630852X741"; // [< left], [> right], [v down], [^ up], [Y yes/checkmark], [X no/x]
+
+KeyEvents kev = {
+    .head = 0, 
+    .tail = 0 
+};
+
+// initializes input GPIO keypad row pins & output GPIO keypad col pins
+void keypad_init_pins() {
+    uint32_t mask = 0xfu << PIN_KEYPAD_ROW4; //mask defined to target row pins
+
+    // set pins to output disabled (enable input)
+    sio_hw->gpio_oe_clr |= mask;
+
+    // clear pins' output values
+    sio_hw->gpio_clr |= mask;
+
+    // iterate through row pins
+    for (int i = PIN_KEYPAD_ROW4; i < PIN_KEYPAD_ROW4 + 4; i ++) {
+        // set input enable on & output disable off
+        *(io_rw_32 *) hw_xor_alias_untyped((volatile void *) &pads_bank0_hw->io[i]) = (pads_bank0_hw->io[i] ^ PADS_BANK0_GPIO0_IE_BITS) & (PADS_BANK0_GPIO0_IE_BITS | PADS_BANK0_GPIO0_OD_BITS);
+        // set the pins' output functions to SIO
+        io_bank0_hw->io[i].ctrl = GPIO_FUNC_SIO << IO_BANK0_GPIO0_CTRL_FUNCSEL_LSB;
+        // remove the pins' pad isolation
+        *(io_rw_32 *) hw_clear_alias_untyped((volatile void *) &pads_bank0_hw->io[i]) = PADS_BANK0_GPIO0_ISO_BITS;
+    }
+
+    mask = 0xfu << PIN_KEYPAD_COL4; //mask defined to target col pins
+
+    // set pins to output enabled
+    sio_hw->gpio_oe_set |= mask;
+
+    // clear pins' output values
+    sio_hw->gpio_clr |= mask;
+
+    // iterate through col pins
+    for (int i = PIN_KEYPAD_COL4; i < PIN_KEYPAD_COL4 + 4; i++) {
+        // set input enable on & output disable off
+        *(io_rw_32 *) hw_xor_alias_untyped((volatile void *) &pads_bank0_hw->io[i]) = (pads_bank0_hw->io[i] ^ PADS_BANK0_GPIO0_IE_BITS) & (PADS_BANK0_GPIO0_IE_BITS | PADS_BANK0_GPIO0_OD_BITS);
+        // set the pins' output functions to SIO
+        io_bank0_hw->io[i].ctrl = GPIO_FUNC_SIO << IO_BANK0_GPIO0_CTRL_FUNCSEL_LSB;
+        // remove the pins' pad isolation
+        *(io_rw_32 *) hw_clear_alias_untyped((volatile void *) &pads_bank0_hw->io[i]) = PADS_BANK0_GPIO0_ISO_BITS;
+    }
+}
+
+void keypad_init_timer() {
+    // enable the interrupt for Alarm0
+    *(io_rw_32 *) hw_set_alias_untyped((volatile void *) &timer1_hw->inte) = 1u << 0;
+
+    // set the Alarm0 IRQ handler
+    irq_set_exclusive_handler(TIMER1_IRQ_0, keypad_drive_col);
+
+    // enable Timer0 IRQ 0
+    nvic_hw->icpr[TIMER1_IRQ_0 / 32] = 1u << (TIMER1_IRQ_0 % 32);
+    nvic_hw->iser[TIMER1_IRQ_0 / 32] = 1u << (TIMER1_IRQ_0 % 32);
+
+    // write the time to fire Alarm0 (1s)
+    timer1_hw->alarm[0] = (uint32_t) (timer1_hw->timerawl + 1000000);
+
+    // enable the interrupt for Alarm1
+    *(io_rw_32 *) hw_set_alias_untyped((volatile void *) &timer1_hw->inte) = 1u << 1;
+    
+    // set the Alarm1 IRQ handler
+    irq_set_exclusive_handler(TIMER1_IRQ_1, keypad_isr);
+
+    // enable Timer0 IRQ 1
+    nvic_hw->icpr[TIMER1_IRQ_1 / 32] = 1u << (TIMER1_IRQ_1 % 32);
+    nvic_hw->iser[TIMER1_IRQ_1 / 32] = 1u << (TIMER1_IRQ_1 % 32);
+    
+    // write the time to fire Alarm1 (1.01s)
+    timer1_hw->alarm[1] = (uint32_t) (timer1_hw->timerawl + 1010000);
+}
+
+// drives the GPIO keypad col pins in sequence
+void keypad_drive_col() {
+    // acknowledge Alarm0's IRQ
+    *(io_rw_32 *) hw_clear_alias_untyped((volatile void *) &timer1_hw->intr) = 1u << 0;
+
+    // increment the column pin, looping 3->0
+    keypad_col = (keypad_col + 1) % 4;
+
+    // toggle column pins 6–9 off but the column pin defined by col on
+    sio_hw->gpio_togl = (sio_hw->gpio_in | 1u << (keypad_col + PIN_KEYPAD_COL4)) & (0xfu << PIN_KEYPAD_COL4);
+
+    // write the new time to fire Alarm0 (25ms)
+    timer1_hw->alarm[0] = (uint32_t) (timer1_hw->timerawl + 25000);
+}
+
+// returns the GPIO input from row pins
+uint8_t keypad_read_rows() {
+    return (sio_hw->gpio_in >> PIN_KEYPAD_ROW4) & 0xfu;
+}
+
+// identifies & prints(step 2)/pushes(step 3) the key that was recently pressed
+void keypad_isr() {
+    // acknowledge Alarm1's IRQ
+    *(io_rw_32 *) hw_clear_alias_untyped((volatile void *) &timer1_hw->intr) = 1u << 1;
+
+    // read the row inputs for the currently active column
+    uint16_t row_in = keypad_read_rows();
+
+    // for each row pin 2–5, record & push any changes in pressed/released states
+    for (int i = 0; i < 4; i++)
+        if ((row_in >> i & 1u) ^ keypad_state[keypad_col * 4 + i]) {
+            keypad_state[keypad_col * 4 + i] = !keypad_state[keypad_col * 4 + i];
+            key_push((uint16_t)keypad_state[keypad_col * 4 + i] << 8 | keypad_keymap[keypad_col * 4 + i]);
+            //printf("%c", keypad_keymap[keypad_col * 4 + i]);
+        }
+
+    // write the new time to fire Alarm1 (25ms)
+    timer1_hw->alarm[1] = (uint32_t) (timer1_hw->timerawl + 25000);
+}
+
+// KEYPAD //
+
+//////////////////////////////////////////////////////////////////////////////
+
+// SD CARD //
+
+/*#include <stdio.h>
+#include <string.h>
+#include "pico/stdlib.h"
+#include "f_util.h"
+#include "ff.h"
+#include "hw_config.h"
+
+static FATFS fs; // Keep global/static so it persists after init
+
+void sd_read_write_demo(void) {
+    // 1. Mount the FAT32/exFAT volume (1 = mount immediately)
+    FRESULT fr = f_mount(&fs, "", 1);
+    if (fr != FR_OK) {
+        printf("f_mount failed: %s (%d)\n", FRESULT_str(fr), fr);
+        return;
+    }
+
+    // 2. Open/create a file for writing
+    FIL fil;
+    fr = f_open(&fil, "log.txt", FA_OPEN_APPEND | FA_WRITE);
+    if (fr == FR_OK) {
+        const char *msg = "RP2350B sensor log entry\r\n";
+        UINT bytes_written = 0;
+        f_write(&fil, msg, strlen(msg), &bytes_written);
+        f_close(&fil); // Always close to flush the sector buffer
+    }
+
+    // 3. Re-open the file for reading
+    fr = f_open(&fil, "log.txt", FA_READ);
+    if (fr == FR_OK) {
+        char buf[128];
+        UINT bytes_read = 0;
+        while (f_read(&fil, buf, sizeof(buf) - 1, &bytes_read) == FR_OK && bytes_read > 0) {
+            buf[bytes_read] = '\0';
+            printf("%s", buf);
+        }
+        f_close(&fil);
+    }
+
+    f_unmount("");
+}*/
+
+// SD CARD //
+
+//////////////////////////////////////////////////////////////////////////////
+
+// LEDs //
+
+void leds_init() {
+    gpio_init(PIN_LED_YELLOW);
+    gpio_init(PIN_LED_GREEN);
+    gpio_init(PIN_LED_BLUE);
+    gpio_init(PIN_LED_RED);
+
+    gpio_set_dir(PIN_LED_YELLOW, true);
+    gpio_set_dir(PIN_LED_GREEN,  true);
+    gpio_set_dir(PIN_LED_BLUE,   true);
+    gpio_set_dir(PIN_LED_RED,    true);
+
+    gpio_put(PIN_LED_YELLOW, 0);
+    gpio_put(PIN_LED_GREEN,  0);
+    gpio_put(PIN_LED_BLUE,   0);
+    gpio_put(PIN_LED_RED,    0);
+}
+
+void leds_write(uint8_t led_on_mask) {
+    gpio_put(PIN_LED_YELLOW, (led_on_mask >> 0) & 1u);
+    gpio_put(PIN_LED_GREEN,  (led_on_mask >> 1) & 1u);
+    gpio_put(PIN_LED_BLUE,   (led_on_mask >> 2) & 1u);
+    gpio_put(PIN_LED_RED,    (led_on_mask >> 3) & 1u);
+}
+
+// LEDs //

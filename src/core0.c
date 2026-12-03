@@ -13,6 +13,7 @@
 #include "process_funcs.h"
 #include "peripherals.h"
 #include "test_waves.h"
+#include "user_input.h"
 #include <math.h>
 
 
@@ -98,11 +99,11 @@ int main(){
     init_gpio();
     init_print_timer();
     init_doorbell();
-    init_rotary_encoders();
-    init_rotary_encoders_irq();
+    rotenc_init();
+    rotenc_init_irq();
     
-    //init_input_gpio();
-    //init_input_timer();
+    init_input_gpio();
+    init_input_timer();
 
     multicore_launch_core1(main_core1);
 
@@ -117,23 +118,35 @@ int main(){
     
     //test_display_wave();
 
-    init_spi_lcdtft_7seg();
-    display_init_dma();
-    lcdtft_init();
+    ssd_init_spi();
+    //ssd_init_dma();
+    ssd_init_pio_dma();
+    //ssd_start_refresh();
 
-    /*uint16_t __attribute__((aligned(16))) msg[8] = {
-        (0) | (0x3F << 8), // seven-segment value of 0
-        (1) | (0x06 << 8), // seven-segment value of 1
-        (2) | (0x5B << 8), // seven-segment value of 2
-        (3) | (0x4F << 8), // seven-segment value of 3
-        (4) | (0x66 << 8), // seven-segment value of 4
-        (5) | (0x6D << 8), // seven-segment value of 5
-        (6) | (0x7D << 8), // seven-segment value of 6
-        (7) | (0x07 << 8), // seven-segment value of 7
-    };*/
+    tftlcd_init_spi();
+    tftlcd_init();
+
+    /*LCD_Clear(GREEN);
+    sleep_ms(5000);*/
+
+    leds_init();
+
+    keypad_init_pins();
+    keypad_init_timer();
 
     char msg[10];
-    
+    uint16_t value;
+
+    /*int sin_vals[2000] = {0};
+    for (int i = 0; i < 2000 * 32; i++) {
+        sin_vals[i / 32] ^= ((bool)((sin(i / 100.f) > 0)) << (i % 32));
+    }*/
+
+    disp_init_channels();
+    //disp_init_channel(0, true, false, sin_vals, sin_vals, 35);//buf[0].arr, buf[1].arr, 35);
+    disp_init_channel(0, true, false, buf[0].arr, buf[1].arr, 35);
+    disp_info_all();
+
     while (true) {
         double period_s = 0;
         static double freq = 0;
@@ -171,13 +184,28 @@ int main(){
         int exp_vis = 3 * (exp_true / 3);
         double mantissa = freq / pow(10, exp_vis);
         snprintf(msg, sizeof(msg), "%4.*fE%dHZ", 3 - (exp_true % 3), mantissa, exp_vis);
-        display_set_msg(msg);
+        //snprintf(msg, sizeof(msg), "-132");
+        ssd_set_msg(msg);
         //simulate_three_body_problem();
         //test_display_wave();
+        //printf("%s\n", msg);
     
+        static CH selected_ch_prev = CH_NONE;
+        process_nav_input();
+        //if (selected_ch != selected_ch_prev)
+            //tftlcd_display_select_box(selected_ch_prev, true);
+        //tftlcd_display_select_box(selected_ch, false);
+        selected_ch_prev = selected_ch;
+
+        //tftlcd_display_select_box(0, false);
+        //tftlcd_display_select_box(1, false);
+        //tftlcd_display_select_box(2, false);
+        //tftlcd_display_select_box(3, false);
+
+        leds_write((display_channels[0].is_enabled << 0) | (display_channels[1].is_enabled << 1) | (display_channels[2].is_enabled << 2) | (display_channels[3].is_enabled << 3));
 
 
-        if (!pending_core0) continue; //pending flag set from core 0 
+        if (!pending_core0) continue; //pending flag set from core 0
         //1. if pending core 0 switch buffer 
         pending_core0 = false;
         core0_cur_buf ^= 1u;
@@ -189,10 +217,27 @@ int main(){
         freq = 1 / period_s;
         if (isinf(freq)) freq = 0;
 
-        printf("Period is %.3lf s.\n", period_s);
-        printf("Frequency is %.3lf Hz.\n", freq);
+        //printf("Period is %.3lf s.\n", period_s);
+        //printf("Frequency is %.3lf Hz.\n", freq);
 
-        display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
+        //disp_draw_channels(core0_cur_buf);
+        //tftlcd_display_wave(0, false, buf[core0_cur_buf].arr, BUF_LEN);
+        //tftlcd_display_wave_info(0, 35, false);
+        //tftlcd_display_wave(1, false, buf[core0_cur_buf].arr, BUF_LEN);
+        //tftlcd_display_wave_info(1, 36, false);
+        //tftlcd_display_wave(2, false, buf[core0_cur_buf].arr, BUF_LEN);
+        //tftlcd_display_wave_info(2, 37, false);
+        //tftlcd_display_wave(3, false, buf[core0_cur_buf].arr, BUF_LEN);
+        //tftlcd_display_wave_info(3, 38, false);
+        //disp_waves(core0_cur_buf);
+        if (disp_mode == DISPMODE_ALL)
+            disp_waves_all(core0_cur_buf);
+        else if (disp_mode == DISPMODE_CHZOOM)
+            disp_wave_zoom(selected_ch, core0_cur_buf);
+
+        //printf("selected_ch: %d\n", selected_ch);
+
+        //if (!key_pop(&value)) printf("%c: %d\n", value & 0xff, value >> 8);
         
         //3. ring doorbell
         multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
