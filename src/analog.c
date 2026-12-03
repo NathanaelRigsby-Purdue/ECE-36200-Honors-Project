@@ -24,6 +24,7 @@
 #define SAMPLE_RATE_HZ 500000 // 500 kS/s max 
 #define ADC_CLK_HZ 48000000 // 
 //max clk rate, used to set const clock rate, 48M hz
+#define TRIGGER_LEVEL 1
 
 static int16_t analog_buf[2][ANALOG_SAMPLES]; //2 buffers
 static volatile uint32_t buf_time_us[2]; //array to keep track of time 
@@ -53,11 +54,22 @@ void analog_main_core1() {
     for (;;) {
         adc_run(false);
         adc_fifo_drain();
+        //keep sampling until value > trigger level 
+        // sample using adc, once threshold met then use dma to fill buffer
+       
+        adc_run(true); //let adc freerun 
+        while (adc_hw->result < TRIGGER_LEVEL){
+            continue; //continues looping until adc samples value > trigger
+        }
+
+        adc_run(false);
         //config dma
         dma_channel_configure(dma_chan, &cfg, analog_buf[cur], &adc_hw->fifo,
                               ANALOG_SAMPLES, true);
         uint32_t t0 = timer_hw->timerawl;
+
         adc_run(true);
+        
         dma_channel_wait_for_finish_blocking(dma_chan);
         buf_time_us[cur] = timer_hw->timerawl - t0;
         adc_run(false);

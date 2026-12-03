@@ -19,99 +19,124 @@ typedef struct all_stats{
     ch_stats ch[NUM_SAMPLE_PINS];
 } buf_stats;
 
-void update_buf_stats(sample_buf* buf, buf_stats* output){
-    double duty_cycle[NUM_SAMPLE_PINS] = {0};
-    double frequency[NUM_SAMPLE_PINS] = {0};
-    double period[NUM_SAMPLE_PINS] = {0};
-
-    //calc stuff here
-    for(int i = 0; i < NUM_SAMPLE_PINS; i++){
-        
-    }
-
-    for(int i = 0; i < NUM_SAMPLE_PINS; i++){
-        frequency[i] = 1. / period[i];
-        output -> ch[i].duty_cycle = duty_cycle[i];
-        output -> ch[i].freq = frequency[i];
-        output -> ch[i].period = period[i];
-    }
-}
-
-//buf: buffer to read from 
-//buf_time: SAMPLE_TIME_US
-double calc_digital_period(uint32_t* buf, double buf_time) {
-    static uint32_t rising_edge[BUF_LEN] = {0};
+//buf: buffer to read from
+double calc_digital_period(uint32_t* buf, int len) {
+    uint32_t rising_edge[len];
 
     // finds rising edges in buffer
-    for (int i = 0; i < BUF_LEN - 1; i++) {
-        rising_edge[i] = ~buf[i] & ((buf[i] >> 1) | //if bit 0 and next bit 1, rising edge 
-            (buf[i + 1] << (sizeof(buf[i]) * 8 - 1)));
+    for (int i = 0; i < len - 1; i++) {
+        rising_edge[i] = ~buf[i] & ((buf[i] << 1) | (buf[i + 1] >> 31)); //if bit 0 and next bit 1, rising edge
     }
 
-    int num_cycles = -1;
-    int starting_index = -1, ending_index = -1;
+    int num_cycles = -1, starting_index = -1, ending_index = -1;
 
-    for (int i = 0; i < BUF_LEN - 1; i++) {
+    for (int i = 0; i < len - 1; i++) {
         num_cycles += __builtin_popcount(rising_edge[i]); //counts the number of 1 bits / rising edges 
     }
 
     if (num_cycles <= 0) return 0; //if only one rising edge or none, return 0
     
-    for (int i = 0; i < BUF_LEN - 1; i++) {
+    for (int i = 0; i < len - 1; i++) {
         if (!rising_edge[i]) continue;
-        starting_index = i * sizeof(rising_edge[0]) + __builtin_ctz(rising_edge[i]); //finds index of first 1 bit
-        rising_edge[i] ^= 1 << __builtin_ctz(rising_edge[i]);
+        starting_index = i * 32 + __builtin_clz(rising_edge[i]); //finds index of first 1 bit
         if (starting_index != -1) break; //breaks after finding first rising edge
     }
 
-    for (int i = BUF_LEN - 2; i >= 0; i--) {
+    for (int i = len - 2; i >= 0; i--) {
         if (!rising_edge[i]) continue;
-        ending_index = (i + 1) * sizeof(rising_edge[0]) - 1 - __builtin_clz(rising_edge[i]); //finds index of last 1 bit
+        ending_index = (i + 1) * 32 - 1 - __builtin_clz(rising_edge[i]); //finds index of last 1 bit
         if (ending_index != -1) break; //breaks after finding last rising edge
     }
 
-    return buf_time * ((ending_index - starting_index) / (double)num_cycles) / (sizeof(rising_edge[0]) * BUF_LEN);
+    return (((ending_index - starting_index) / (double) num_cycles) * 1e6) / (double) SAMPLE_RATE_PER_CHANNEL;
 }
 
-double calc_positive_period(uint32_t* buf, double buf_time) {
-    uint32_t rising_edge[BUF_LEN] = {0};
-    uint32_t falling_edge[BUF_LEN] = {0};
+double calc_positive_period(uint32_t* buf, int len) {
+    uint32_t rising_edge[len];
+    uint32_t falling_edge[len];
 
     // finds rising & falling edges in buffer
-    for (int i = 0; i < BUF_LEN - 1; i++) {   
-        rising_edge[i] = ~buf[i] & ((buf[i] >> 1) | //if bit 0 and next bit 1, rising edge 
-            (buf[i + 1] << (sizeof(buf[i]) * 8 - 1)));
-        falling_edge[i] = buf[i] & ~((buf[i] >> 1) | //if bit 1 and next bit 0, falling edge 
-            (buf[i + 1] << (sizeof(buf[i]) * 8 - 1)));
+    for (int i = 0; i < len - 1; i++) {   
+        rising_edge[i] = ~buf[i] & ((buf[i] << 1) | (buf[i + 1] >> 31)); //if bit 0 and next bit 1, rising edge 
+        falling_edge[i] = buf[i] & ~((buf[i] << 1) | (buf[i + 1] >> 31)); //if bit 1 and next bit 0, falling edge 
     }
 
     int rising_index = -1, falling_index = -1;
 
-    for (int i = 0; i < BUF_LEN - 1; i++) {
+    for (int i = 0; i < len - 1; i++) {
         if (!rising_edge[i]) continue;
-        rising_index = i * sizeof(rising_edge[0]) + __builtin_ctz(rising_edge[i]); //finds index of first 1 bit
+        rising_index = i * 32 + __builtin_clz(rising_edge[i]); //finds index of first 1 bit
         if (rising_index != -1) break; //breaks after finding first rising edge
     }
 
-    for (int i = rising_index; i < BUF_LEN - 1; i++) {
+    for (int i = rising_index / 32; i < len - 1; i++) {
         if (!falling_edge[i]) continue;
-        falling_index = i * sizeof(falling_edge[0]) + __builtin_ctz(falling_edge[i]); //finds index of first 1 bit
+        falling_index = i * sizeof(falling_edge[0]) * 8 + __builtin_ctz(falling_edge[i]); //finds index of first 1 bit
         if (falling_index != -1) break; //breaks after finding first falling edge
     }
 
-    if (rising_index == -1 || falling_index == -1) return 0; //if no rising or falling edge, return 0
-    return buf_time * (falling_index - rising_index) / (sizeof(rising_edge[0]) * BUF_LEN);
+    if (rising_index == -1 || falling_index == -1) return 0; //if no rising or falling edge, return 
+    return ((falling_index - rising_index) * 1e6) / (double) SAMPLE_RATE_PER_CHANNEL;
+    return (double) len / SAMPLE_RATE_PER_CHANNEL * (falling_index - rising_index) / (sizeof(rising_edge[0]) * 8 * len);
 }
 
-double calc_digital_duty_cycle(uint32_t* buf, double buf_time) {
-    double period = calc_digital_period(buf, buf_time);
-    if (period == 0) return 0; //if no period, return 0
-
-    return calc_positive_period(buf, buf_time) / period;
+double calc_digital_duty_cycle_from_period(uint32_t* buf, double period, int len) {
+    if (period <= 0.0) return 0.0;
+    return 100.0 * calc_positive_period(buf, len) / period; //if no period return 0, otherwise convert to %
 }
 
 double calc_digital_freq_from_period(double period) {
-    return 1. / period;
+    if (period <= 0.0) return 0.0;
+    return 1e6 / period; //if no period return 0, otherwise convert to Hz
+}
+
+uint8_t extract_ch_byte(uint32_t word, int ch){
+    //extract ch byte
+    uint32_t ch_byte = (word >> (ch)) & 0x11111111u; //grab the 8 bits from the channel in each word
+    ch_byte = (ch_byte | (ch_byte >> 3)) & 0x03030303u; //squish the bits down to 25:24, 17:16, 9:8, and 1:0
+    ch_byte = (ch_byte | (ch_byte >> 6)) & 0x000F000Fu; //squish the bits again to 19:16 and 3:0
+    ch_byte = (ch_byte | (ch_byte >> 12)) & 0x00000000FFu; //squish down to 7:0
+    return (uint8_t) ch_byte;
+}
+
+void update_buf_stats(sample_buf* buf, buf_stats* output){
+    //initialize stats arrays
+    double duty_cycle[NUM_SAMPLE_PINS] = {0};
+    double frequency[NUM_SAMPLE_PINS] = {0};
+    double period[NUM_SAMPLE_PINS] = {0};
+    uint32_t mini_bufs[NUM_SAMPLE_PINS][BUF_LEN / NUM_SAMPLE_PINS];
+
+
+    //prepare 4 mini buffers to send to calc_digital_period
+    int word_idx = buf -> idx_next % BUF_LEN;
+    for(int i = 0; i < BUF_LEN / NUM_SAMPLE_PINS; i++){
+        uint32_t word0 = buf -> arr[word_idx]; 
+        if (++word_idx == BUF_LEN) word_idx = 0;
+        uint32_t word1 = buf -> arr[word_idx];
+        if (++word_idx == BUF_LEN) word_idx = 0;
+        uint32_t word2 = buf -> arr[word_idx];
+        if (++word_idx == BUF_LEN) word_idx = 0;
+        uint32_t word3 = buf -> arr[word_idx];
+        if (++word_idx == BUF_LEN) word_idx = 0;
+
+        for(int ch = 0; ch < NUM_SAMPLE_PINS; ch++){
+            mini_bufs[ch][i] =  extract_ch_byte(word0, ch) << 24 | 
+                                extract_ch_byte(word1, ch) << 16 | 
+                                extract_ch_byte(word2, ch) << 8 | 
+                                extract_ch_byte(word3, ch);
+        }
+    }
+
+    //calc + update stats of each channel
+    for(int ch = 0; ch < NUM_SAMPLE_PINS; ch++){
+        period[ch] = calc_digital_period(mini_bufs[ch], BUF_LEN / NUM_SAMPLE_PINS);
+        frequency[ch] = calc_digital_freq_from_period(period[ch]);
+        duty_cycle[ch] = calc_digital_duty_cycle_from_period(mini_bufs[ch], period[ch], BUF_LEN / NUM_SAMPLE_PINS);
+
+        output -> ch[ch].duty_cycle = duty_cycle[ch];
+        output -> ch[ch].freq = frequency[ch];
+        output -> ch[ch].period = period[ch];
+    }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -139,10 +164,6 @@ int get_analog_p2p(int16_t* data, int len) {
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
-double calc_digital_period3 (uint32_t* buf, double buf_len, double buf_time) {
-    return 0.0;
-}
 
 uint8_t flip_bits(uint8_t sample){
     uint8_t new = 0;
