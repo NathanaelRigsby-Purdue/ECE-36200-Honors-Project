@@ -1,3 +1,4 @@
+//same as TinyUSB usbtmc example
 
 #ifndef USBTMC_APP_H
 #define USBTMC_APP_H

@@ -97,7 +97,7 @@ int main(){
 
     sleep_ms(500);
 
-    printf("Hello World\n");
+//     printf("Hello World\n");
 
     
     //test_display_wave();
@@ -150,10 +150,10 @@ int main(){
 
         display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
 
-    //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
-    //     sleep_ms(1000);*/
-    }
-    for(;;);
+//     //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
+//     //     sleep_ms(1000);*/
+//     }
+//     for(;;);
     
-    return 0;
-}
+//     return 0;
+// }
