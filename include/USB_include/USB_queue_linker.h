@@ -5,6 +5,7 @@
 
 typedef enum { CMD_RUN, CMD_STOP, CMD_SINGLE } scope_cmd_t;
 typedef enum { ACQ_STOPPED, ACQ_RUNNING, ACQ_ARMED, ACQ_DONE } acq_state_t;
+extern volatile bool switch_to_digital;
 
 void        scope_ctrl_init(void);                 // call once, before launching core 1
 bool        scope_ctrl_send(scope_cmd_t c);        // core 0: parser -> queue
