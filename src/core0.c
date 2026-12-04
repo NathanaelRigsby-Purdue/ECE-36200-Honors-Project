@@ -75,15 +75,99 @@ void init_print_timer() {
     hardware_alarm_set_target(0, timer_hw->timerawl + PRINT_TIME_US);
 }
 
-//initalize gpio sample pins as inputs
-void init_gpio(){
-    for (uint sample_pin_index = 0; sample_pin_index < NUM_SAMPLE_PINS; sample_pin_index++){
-        gpio_init(sample_pins[sample_pin_index]);
-        gpio_set_function(sample_pins[sample_pin_index], GPIO_FUNC_PIO0);
+//add if analog or digital core 
+int main(){
+    stdio_init_all();
+    init_print_timer();
+    init_doorbell();
+    rotenc_init();
+    rotenc_init_irq();
+    multicore_launch_core1(main_core1);
+
+    uart_config uart_type = {
+        .baud = 1000000,
+        .data_size = 8,
+        .parity = UART_PARITY_NONE,
+        .stop = 1
+    };
+
+    buf_stats stats[2];
+
+    setbuf(stdout, NULL);
+
+    sleep_ms(500);
+
+//     printf("Hello World\n");
+
+    
+    //test_display_wave();
+
+    tftlcd_init_spi();
+    tftlcd_init();
+    ssd_init_pio_dma();
+
+    /*uint16_t __attribute__((aligned(16))) msg[8] = {
+        (0) | (0x3F << 8), // seven-segment value of 0
+        (1) | (0x06 << 8), // seven-segment value of 1
+        (2) | (0x5B << 8), // seven-segment value of 2
+        (3) | (0x4F << 8), // seven-segment value of 3
+        (4) | (0x66 << 8), // seven-segment value of 4
+        (5) | (0x6D << 8), // seven-segment value of 5
+        (6) | (0x7D << 8), // seven-segment value of 6
+        (7) | (0x07 << 8), // seven-segment value of 7
+    };*/
+
+    char msg[10];
+        
+    while (true) {
+        //simulate_three_body_problem();
+        //test_display_wave();
+
+        if (pending_core0){
+            pending_core0 = false;
+
+            //allow swapping!
+            core0_cur_buf ^= 1;
+            multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
+        }
+
+        if (print){
+            print = false;
+    
+            //put things to print/display here
+            // PRINT THIS
+            update_buf_stats(&buf[core0_cur_buf], &stats[core0_cur_buf]);
+            /*printf("CH0 Period: %.4f us, Frequency: %.4f Hz, Duty Cycle: %.4f%%\n", 
+                stats[core0_cur_buf].ch[0].period, 
+                stats[core0_cur_buf].ch[0].freq, 
+                stats[core0_cur_buf].ch[0].duty_cycle
+            );*/
+            /*printf("CH2 Period: %.4f us, Frequency: %.4f Hz, Duty Cycle: %.4f%%\n", 
+                stats[core0_cur_buf].ch[2].period, 
+                stats[core0_cur_buf].ch[2].freq, 
+                stats[core0_cur_buf].ch[2].duty_cycle
+            );*/
+            //uart_logic_analyzer()
+
+            int exp_true = log10(stats[core0_cur_buf].ch[0].freq);
+            if (exp_true < 0) exp_true = 0;
+            int exp_vis = 3 * (exp_true / 3);
+            double mantissa = stats[core0_cur_buf].ch[0].freq / pow(10, exp_vis);
+            snprintf(msg, sizeof(msg), "%4.*fE%dHZ", 3 - (exp_true % 3), mantissa, exp_vis);
+            ssd_set_msg(msg);
+        }
+
+        //display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
+
+    //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
+    //     sleep_ms(1000);*/
     }
+    for(;;);
+    
+    return 0;
 }
 
-int main() {
+/*int main343() {
     stdio_init_all();
     init_gpio();
     init_print_timer();
@@ -117,17 +201,6 @@ int main() {
     init_spi_lcdtft_7seg();
     display_init_dma();
     lcdtft_init();
-
-    /*uint16_t __attribute__((aligned(16))) msg[8] = {
-        (0) | (0x3F << 8), // seven-segment value of 0
-        (1) | (0x06 << 8), // seven-segment value of 1
-        (2) | (0x5B << 8), // seven-segment value of 2
-        (3) | (0x4F << 8), // seven-segment value of 3
-        (4) | (0x66 << 8), // seven-segment value of 4
-        (5) | (0x6D << 8), // seven-segment value of 5
-        (6) | (0x7D << 8), // seven-segment value of 6
-        (7) | (0x07 << 8), // seven-segment value of 7
-    };*/
 
     char msg[10];
     while (true) {
@@ -173,10 +246,10 @@ int main() {
 
         display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
 
-    //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
-    //     sleep_ms(1000);*/
+    //     printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
+    //     sleep_ms(1000);
     }
     for(;;);
     
     return 0;
-}
+}*/

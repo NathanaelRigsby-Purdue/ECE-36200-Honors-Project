@@ -139,7 +139,7 @@ void swap_buffers(){
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)
 void main_core1(){
     init_doorbell(); //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
-    init_pio(pio0, 0, sample_pins[0]); //initialize pio for sampling
+    init_pio(pio0, pio_claim_unused_sm(pio0, true), sample_pins[0]); //initialize pio for sampling
     init_pio_dma(g_pio, sm);
 
     //buffer swap indicator light

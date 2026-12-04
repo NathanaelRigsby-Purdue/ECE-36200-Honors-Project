@@ -24,7 +24,6 @@
 #include "pico/multicore.h"
 #include "parameters.h"
 #include "shared_buf.h"
-#include "process_funcs.h"
 #include "peripherals.h"
 #include "analog.h"
 #include "arm_math.h"

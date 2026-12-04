@@ -165,68 +165,68 @@ int get_analog_p2p(int16_t* data, int len) {
 
 //////////////////////////////////////////////////////////////////////////////
 
-uint8_t flip_bits(uint8_t sample){
+/*uint8_t flip_bits(uint8_t sample){
     uint8_t new = 0;
     for(int i = 0; i < 8; i++){
         new |= ((sample & (1u << (7 - i))) >> (7 - i)) << i;
     }
 
     return new;
-}
+}*/
 
 //return data bits of a uart signal given the start bit location in a buffer
-uint8_t uart_logic_analyzer(uart_config uart_type, sample_buf buf, uint channel, int start_word, int starting_bit, bool* success){
-    uint8_t word = 0;
-    bool valid = false;
-    double samples_per_bit = 4 * SAMPLE_RATE / uart_type.baud;
-    int word_idx = start_word;
-    int bit_idx = starting_bit;
-    int bit_counter = word_idx * 32 + bit_idx;
+// uint8_t uart_logic_analyzer(uart_config uart_type, sample_buf buf, uint channel, int start_word, int starting_bit, bool* success){
+//     uint8_t word = 0;
+//     bool valid = false;
+//     double samples_per_bit = 4 * SAMPLE_RATE / uart_type.baud;
+//     int word_idx = start_word;
+//     int bit_idx = starting_bit;
+//     int bit_counter = word_idx * 32 + bit_idx;
 
-    bit_counter += .5 * samples_per_bit;
-    word_idx = bit_counter / 32;
-    bit_idx = bit_counter % 32;
+//     bit_counter += .5 * samples_per_bit;
+//     word_idx = bit_counter / 32;
+//     bit_idx = bit_counter % 32;
 
-    if (buf.arr[word_idx] & (1u << (31 - bit_idx))){
-        *success = false;
-        return 0; //if where i expect a start bit is actually high then return NULL
-    } 
+//     if (buf.arr[word_idx] & (1u << (31 - bit_idx))){
+//         *success = false;
+//         return 0; //if where i expect a start bit is actually high then return NULL
+//     } 
 
-    //fill in the word with the data bits
-    for(int i = 0; i < uart_type.data_size; i++){
-        bit_counter += samples_per_bit;
-        word_idx = bit_counter / 32;
-        bit_idx = bit_counter % 32;
+//     //fill in the word with the data bits
+//     for(int i = 0; i < uart_type.data_size; i++){
+//         bit_counter += samples_per_bit;
+//         word_idx = bit_counter / 32;
+//         bit_idx = bit_counter % 32;
 
-        word |= ((buf.arr[word_idx] & (1u << (31 - bit_idx))) >> (31 - bit_idx)) << (7 - i);
-    }
+//         word |= ((buf.arr[word_idx] & (1u << (31 - bit_idx))) >> (31 - bit_idx)) << (7 - i);
+//     }
 
-    //check parity
-    uint8_t parity = word ^ (word >> 4); //xor two halves of the word
-    parity ^= (parity >> 2); //xor two halves of the word
-    parity ^= (parity >> 1); //xor two halves of the word
-    parity &= 1u; //parity is 1 if odd 0 if even
+//     //check parity
+//     uint8_t parity = word ^ (word >> 4); //xor two halves of the word
+//     parity ^= (parity >> 2); //xor two halves of the word
+//     parity ^= (parity >> 1); //xor two halves of the word
+//     parity &= 1u; //parity is 1 if odd 0 if even
 
-    bit_counter += samples_per_bit;
-    word_idx = bit_counter / 32;
-    bit_idx = bit_counter % 32;
+//     bit_counter += samples_per_bit;
+//     word_idx = bit_counter / 32;
+//     bit_idx = bit_counter % 32;
 
-    switch (uart_type.parity){
-        case UART_PARITY_EVEN:
-            if (parity ^ (buf.arr[word_idx] & (1u << (31 - bit_idx)) >> (31 - bit_idx))){
-                *success = false;
-                return 0;
-            }
-            valid = true;
-            break;
-        case UART_PARITY_ODD:
-            if (!(parity ^ (buf.arr[word_idx] & (1u << (31 - bit_idx)) >> (31 - bit_idx)))){
-                *success = false;
-                return 0;
-            }
-            valid = true;
-            break;
-    }
+//     switch (uart_type.parity){
+//         case UART_PARITY_EVEN:
+//             if (parity ^ (buf.arr[word_idx] & (1u << (31 - bit_idx)) >> (31 - bit_idx))){
+//                 *success = false;
+//                 return 0;
+//             }
+//             valid = true;
+//             break;
+//         case UART_PARITY_ODD:
+//             if (!(parity ^ (buf.arr[word_idx] & (1u << (31 - bit_idx)) >> (31 - bit_idx)))){
+//                 *success = false;
+//                 return 0;
+//             }
+//             valid = true;
+//             break;
+//     }
 
-    return flip_bits(word);
-}
+//     return flip_bits(word);
+// }

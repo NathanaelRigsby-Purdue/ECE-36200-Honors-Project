@@ -282,6 +282,8 @@ void dacs_init() {
 
 // 7-SEGMENT DISPLAY //
 
+int ssd_dma_channel;
+
 uint16_t __attribute__((aligned(16))) msg[8] = {
     (0 << 8) | 0x3F, // seven-segment value of 0
     (1 << 8) | 0x06, // seven-segment value of 1
@@ -296,56 +298,97 @@ uint16_t __attribute__((aligned(16))) msg[8] = {
 void ssd_init_spi() {
     // set the functions of the 7-segment GPIO pins to SPI
     gpio_set_function(PIN_7SEG_CSn, GPIO_OUT);
-    //gpio_set_function(PIN_7SEG_TX,  GPIO_FUNC_SPI);
-
-    // set spi0's baudrate to 125kHz
-    spi_set_baudrate(spi0, 125000);
-
-    // configure the format of SPI communication
-    spi_set_format(spi0, 16, 0, 0, SPI_MSB_FIRST);
-}
-
-
-void init_spi_lcdtft_7seg () {
-    gpio_set_function(PIN_TFTLCD_CSn, GPIO_FUNC_SIO);
-    gpio_set_function(PIN_TFTLCD_DC, GPIO_FUNC_SIO);
-    gpio_set_function(PIN_TFTLCD_nRESET, GPIO_FUNC_SIO);
-    gpio_set_function(PIN_7SEG_CSn, GPIO_FUNC_SIO);
-
-    gpio_set_dir(PIN_TFTLCD_CSn, GPIO_OUT);
-    gpio_set_dir(PIN_TFTLCD_DC, GPIO_OUT);
-    gpio_set_dir(PIN_TFTLCD_nRESET, GPIO_OUT);
-    gpio_set_dir(PIN_7SEG_CSn, GPIO_OUT);
-
-    gpio_put(PIN_TFTLCD_CSn, 1); // CS high
-    gpio_put(PIN_TFTLCD_DC, 0); // DC low
-    gpio_put(PIN_TFTLCD_nRESET, 1); // nRESET high
-    gpio_put(PIN_7SEG_CSn, 1);
-
-    gpio_set_function(PIN_TFTLCD_SCK, GPIO_FUNC_SPI);
-    gpio_set_function(PIN_TFTLCD_SDI, GPIO_FUNC_SPI);
-    spi_init(spi1, 100 * 1000 * 1000);
-    spi_set_format(spi1, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
-
     gpio_set_function(PIN_7SEG_SCK, GPIO_FUNC_SPI);
     gpio_set_function(PIN_7SEG_TX, GPIO_FUNC_SPI);
-    spi_init(spi0, 125000);
-    spi_set_format(spi0, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
+
+    // initialize spi0 with a baudrate of 125kHz
+    spi_init(spi0, 125 * 1000);
+
+    // configure the format of SPI communication
+    spi_set_format(spi0, 16, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
 }
 
-void display_init_dma() {
-    uint chan = dma_claim_unused_channel(true);
+bool ssd_timer_cb(repeating_timer_t *rt) {
+    static int idx = 0;
+    gpio_put(PIN_7SEG_CSn, 0);
+    spi_write16_blocking(spi0, &msg[idx], 1);
+    gpio_put(PIN_7SEG_CSn, 1);
+    idx = (idx + 1) % 8;
+    return true;
+}
+
+// Call this once during setup (1000 us = 1 kHz digit scan rate)
+void ssd_start_refresh() {
+    irq_set_priority(TIMER0_IRQ_0, 0x00);
+    static repeating_timer_t timer;
+    add_repeating_timer_us(-1000, ssd_timer_cb, NULL, &timer);
+}
+
+void ssd_init_dma() {
+    ssd_dma_channel = dma_claim_unused_channel(true);
     // configure DMA channel 0 to read from msg & write to spi0's data register
-    dma_hw->ch[chan].read_addr = (io_rw_32)msg;
-    dma_hw->ch[chan].write_addr = (io_rw_32)&spi0_hw->dr;
+    dma_hw->ch[ssd_dma_channel].read_addr = (io_rw_32)msg;
+    dma_hw->ch[ssd_dma_channel].write_addr = (io_rw_32)&spi0_hw->dr;
     
     // configure DMA channel 0 to repeatedly transfer data packets
-    dma_hw->ch[chan].transfer_count = DMA_CH0_TRANS_COUNT_MODE_VALUE_NORMAL << 28 | 0x8u << 0;
+    dma_hw->ch[ssd_dma_channel].transfer_count = DMA_CH0_TRANS_COUNT_MODE_VALUE_NORMAL << 28 | 0x8u << 0;
 
     // configure & enable DMA channel 0 to trigger upon spi0's TX DREQ & wrap transfer 16 halfword-sized data packets
-    dma_hw->ch[chan].ctrl_trig = 0x0;
+    dma_hw->ch[ssd_dma_channel].ctrl_trig = 0x0;
     uint32_t temp = DREQ_SPI0_TX << 17 | 0 << 13 | 4 << 8 | 1 << 4 | DMA_CH0_CTRL_TRIG_DATA_SIZE_VALUE_SIZE_HALFWORD << 2 | DMA_CH0_CTRL_TRIG_EN_BITS << 0;
-    dma_hw->ch[chan].ctrl_trig = temp;
+    dma_hw->ch[ssd_dma_channel].ctrl_trig = temp;
+}
+
+void ssd_init_pio_dma() {
+    PIO pio = pio1;
+    uint sm = pio_claim_unused_sm(pio, true);
+
+    // Build a 4-instruction program:
+    // side-set pins: bit 0 = SCK, bit 1 = CSn (must be consecutive GPIOs if using 2-bit sideset,
+    // OR use SET pin for CSn and 1-bit SIDESET for SCK so CSn can be ANY pin!)
+    uint16_t prog[5];
+    prog[0] = pio_encode_set(pio_pins, 1) | pio_encode_sideset(1, 0);          // CSn = 1, SCK = 0
+    prog[1] = pio_encode_pull(false, true) | pio_encode_sideset(1, 0);         // Pull 16-bit word
+    prog[2] = pio_encode_set(pio_pins, 0) | pio_encode_sideset(1, 0);          // CSn = 0, SCK = 0
+    prog[3] = pio_encode_out(pio_pins, 1) | pio_encode_sideset(1, 0);          // Shift 1 bit, SCK = 0
+    prog[4] = pio_encode_jmp_not_osre(3) | pio_encode_sideset(1, 1);           // Loop 16x with SCK = 1
+
+    struct pio_program program = {
+        .instructions = prog,
+        .length = 5,
+        .origin = -1,
+    };
+    uint offset = pio_add_program(pio, &program);
+
+    pio_sm_config c = pio_get_default_sm_config();
+    sm_config_set_wrap(&c, offset, offset + 4);
+    sm_config_set_out_pins(&c, PIN_7SEG_TX, 1);
+    sm_config_set_set_pins(&c, PIN_7SEG_CSn, 1);      // ANY GPIO pin for CSn!
+    sm_config_set_sideset_pins(&c, PIN_7SEG_SCK);     // ANY GPIO pin for SCK!
+    sm_config_set_sideset(&c, 1, false, false);
+    sm_config_set_out_shift(&c, false, false, 16);    // MSB-first, 16-bit threshold
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, 150.0f);                 // 150 MHz / 150 = 1 MHz PIO clock (~500 kHz SCK)
+
+    pio_gpio_init(pio, PIN_7SEG_TX);
+    pio_gpio_init(pio, PIN_7SEG_SCK);
+    pio_gpio_init(pio, PIN_7SEG_CSn);
+    pio_sm_set_consecutive_pindirs(pio, sm, PIN_7SEG_TX, 1, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, PIN_7SEG_SCK, 1, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, PIN_7SEG_CSn, 1, true);
+
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+
+    // Point your existing endless DMA channel 0 to PIO TX FIFO instead of spi0!
+    dma_hw->ch[ssd_dma_channel].read_addr = (io_rw_32)msg;
+    dma_hw->ch[ssd_dma_channel].write_addr = (io_rw_32)&pio->txf[sm];
+    dma_hw->ch[ssd_dma_channel].transfer_count = (DMA_CH0_TRANS_COUNT_MODE_VALUE_ENDLESS << 28) | 8u;
+    dma_hw->ch[ssd_dma_channel].ctrl_trig = (pio_get_dreq(pio, sm, true) << 17)
+
+                            | (0 << 13) | (4 << 8) | (1 << 4)
+                            | (DMA_CH0_CTRL_TRIG_DATA_SIZE_VALUE_SIZE_HALFWORD << 2)
+                            | (DMA_CH0_CTRL_TRIG_EN_BITS << 0);
 }
 
 extern char font[]; // Font mapping for 7-segment display
