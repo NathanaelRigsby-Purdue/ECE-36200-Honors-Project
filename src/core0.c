@@ -482,19 +482,19 @@ int choose_mode(void){
     return 0;        
 }
 
-int main(void)
-{
-    stdio_uart_init();
-    setbuf(stdout, NULL);
-    int mode = 0;
-    while (mode == 0){
-        mode = choose_mode();
-    }
-    if (mode == 1){
-        digital_main();
-    }
-    else if (mode ==2){
-       analog_main();
-    }
-    for (;;) tight_loop_contents();
-}
+// int main(void)
+// {
+//     stdio_uart_init();
+//     setbuf(stdout, NULL);
+//     int mode = 0;
+//     while (mode == 0){
+//         mode = choose_mode();
+//     }
+//     if (mode == 1){
+//         digital_main();
+//     }
+//     else if (mode ==2){
+//        analog_main();
+//     }
+//     for (;;) tight_loop_contents();
+// }
