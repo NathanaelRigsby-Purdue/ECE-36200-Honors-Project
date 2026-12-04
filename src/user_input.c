@@ -224,11 +224,19 @@ void disp_wave(uint ch_num, uint cur_buf) {
     u16 color = disp_get_channel_color(ch_num);
 
     disp_clear_wave(ch_num);
-    uint32_t* data_buf = lock_wave ? display_channels[ch_num].locked_buf_digital : (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
-    for (int i = 0; i < 194; i++) {
-        LCD_DrawLine(i+41, 10 + ch_num*80 + 61*(1 - (data_buf[i / 32] >> (i % 32) & 1u)), i+41+1, 10 + ch_num*80 + 61*(1 - (data_buf[(i+1) / 32] >> ((i+1) % 32) & 1u)), color);
+    if (display_channels[ch_num].is_analog) {
+        uint8_t* data_buf = (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
+        for (int i = 0; i < 194; i++) {
+            LCD_DrawLine(i+41, 10 + ch_num*80 + 61*(1 - (data_buf[i / 32] >> (i % 32) & 1u)), i+41+1, 10 + ch_num*80 + 61*(1 - (data_buf[(i+1) / 32] >> ((i+1) % 32) & 1u)), color);
+        }
+    } else {
+        uint32_t* data_buf = lock_wave ? display_channels[ch_num].locked_buf_digital : (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
+        for (int i = 0; i < 194; i++) {
+            LCD_DrawLine(i+41, 10 + ch_num*80 + 61*(1 - (data_buf[i / 32] >> (i % 32) & 1u)), i+41+1, 10 + ch_num*80 + 61*(1 - (data_buf[(i+1) / 32] >> ((i+1) % 32) & 1u)), color);
+        }
     }
 }
+// ^
 
 void disp_clear_wave_zoom(uint ch_num) {
     LCD_DrawFillRectangle(0, 32, 239, 287, BLACK);

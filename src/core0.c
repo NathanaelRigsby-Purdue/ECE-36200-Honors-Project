@@ -386,13 +386,12 @@ int choose_mode(void){
     }
     else if (c == 'a' || c == 'A') { 
         printf("analog\n"); 
-        return 2; //digital selected 
+        return 2; //analog selected 
     }
     return 0;        
 }
 
-int main(void)
-{
+int main(void) {
     stdio_uart_init();
     setbuf(stdout, NULL);
     int mode = 0;
