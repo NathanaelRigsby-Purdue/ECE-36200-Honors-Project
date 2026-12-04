@@ -44,11 +44,11 @@ double calc_digital_period(uint32_t* buf, int len) {
 
     for (int i = len - 2; i >= 0; i--) {
         if (!rising_edge[i]) continue;
-        ending_index = (i + 1) * 32 - 1 - __builtin_clz(rising_edge[i]); //finds index of last 1 bit
+        ending_index = (i + 1) * 32 - 1 - __builtin_clz(rising_edge[i]); //finds index of last 1 bit /*should this be ctz??*/
         if (ending_index != -1) break; //breaks after finding last rising edge
     }
 
-    return (((ending_index - starting_index) / (double) num_cycles) * 1e6) / (double) SAMPLE_RATE;
+    return (((ending_index - starting_index) / (double) num_cycles) * 1e6) / (double) SAMPLE_RATE; //i changed this from SAMPLE_RATE_PER_CHANNEL and idk why this works but it does
 }
 
 double calc_positive_period(uint32_t* buf, int len) {
@@ -69,15 +69,21 @@ double calc_positive_period(uint32_t* buf, int len) {
         if (rising_index != -1) break; //breaks after finding first rising edge
     }
 
+    if (rising_index == -1) return 0; //no negative numbers from not finding any rising edges
+
     for (int i = rising_index / 32; i < len - 1; i++) {
-        if (!falling_edge[i]) continue;
-        falling_index = i * sizeof(falling_edge[0]) * 8 + __builtin_ctz(falling_edge[i]); //finds index of first 1 bit
+        uint32_t edges = falling_edge[i];
+        if (i == rising_index / 32) {
+            edges &= (0xFFFFFFFFu >> (rising_index % 32));
+        }
+        if (!edges) continue;
+        falling_index = i * 32 + __builtin_clz(edges); //finds index of first 1 bit
         if (falling_index != -1) break; //breaks after finding first falling edge
     }
 
-    if (rising_index == -1 || falling_index == -1) return 0; //if no rising or falling edge, return 
+    if (falling_index == -1) return 0; //if no falling edge, return 
     return ((falling_index - rising_index) * 1e6) / (double) SAMPLE_RATE_PER_CHANNEL;
-    return (double) len / SAMPLE_RATE_PER_CHANNEL * (falling_index - rising_index) / (sizeof(rising_edge[0]) * 8 * len);
+    //return (double) len / SAMPLE_RATE_PER_CHANNEL * (falling_index - rising_index) / (sizeof(rising_edge[0]) * 8 * len);
 }
 
 double calc_digital_duty_cycle_from_period(uint32_t* buf, double period, int len) {
@@ -120,9 +126,9 @@ void update_buf_stats(sample_buf* buf, buf_stats* output){
         if (++word_idx == BUF_LEN) word_idx = 0;
 
         for(int ch = 0; ch < NUM_SAMPLE_PINS; ch++){
-            mini_bufs[ch][i] =  extract_ch_byte(word0, ch) << 24 | 
-                                extract_ch_byte(word1, ch) << 16 | 
-                                extract_ch_byte(word2, ch) << 8 | 
+            mini_bufs[ch][i] =  (uint32_t) extract_ch_byte(word0, ch) << 24 | 
+                                (uint32_t) extract_ch_byte(word1, ch) << 16 | 
+                                (uint32_t) extract_ch_byte(word2, ch) << 8 | 
                                 extract_ch_byte(word3, ch);
         }
     }
