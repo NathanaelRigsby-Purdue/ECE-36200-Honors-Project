@@ -11,6 +11,8 @@
 #include "process_funcs.h"
 #include "peripherals.h"
 #include <math.h>
+#include "time.h"
+#include "sdcard.h"
 
 //analog includes 
 #include "hardware/adc.h"
@@ -108,10 +110,19 @@ void digital_main(){
     // Keypad
     keypad_init_pins();
     keypad_init_timer();
+    // SD Card
+    sd_uart_init();
+    sd_uart_init_irq();
+    init_sdcard_io();
 
     init_user_input(&core0_cur_buf);
 
     setbuf(stdout, NULL);
+
+    mount(0, NULL); //mount the sd card
+    char file[24];
+    snprintf(file, sizeof(file), "S67.txt");
+    printf("\n%s\n", file);
 
     uart_config uart_type = {
         .baud = 1000000,
@@ -130,7 +141,7 @@ void digital_main(){
     disp_init_channel(2, false, false, mini_bufs0[2], mini_bufs1[2], 37);
     disp_init_channel(3, false, false, mini_bufs0[3], mini_bufs1[3], 38);
 
-    sleep_ms(STARTUP_IDLE_TIME_MS);
+    sleep_ms(STARTUP_IDLE_TIME_MS); 
     
     while (true) {
 
@@ -151,14 +162,15 @@ void digital_main(){
             //put things to print/display here
             // PRINT THIS
             update_buf_stats(&buf[core0_cur_buf], &stats[core0_cur_buf], (core0_cur_buf == 1) ? mini_bufs1 : mini_bufs0);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 4; i++) {
                 printf("CH%d Period: %.9f ns, Frequency: %.3f Hz, Duty Cycle: %.2f%%\n", 
                     i,
                     stats[core0_cur_buf].ch[i].period,
                     stats[core0_cur_buf].ch[i].freq,
                     stats[core0_cur_buf].ch[i].duty_cycle
                 );
-            printf("\n");
+                write_to_sd_card((core0_cur_buf == 1) ? mini_bufs1[i] : mini_bufs0[i], BUF_LEN / NUM_SAMPLE_PINS, file, i);
+            }
 
             simulate_nav(core0_cur_buf);
 
@@ -169,7 +181,6 @@ void digital_main(){
     }
     for(;;);
     
-    return 0;
 }
 
 //===================================================

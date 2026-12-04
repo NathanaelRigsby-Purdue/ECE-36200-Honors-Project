@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "sdcard.h"
-#include "hardware/watchdog.h"  
+#include "hardware/watchdog.h"
 
 FATFS fs_storage; // Global file system object
 const char *month_name[] = {

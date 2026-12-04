@@ -11,6 +11,7 @@
 #include <math.h>
 #include "hardware/pio.h"
 #include "shared_buf.h"
+#include "process_funcs.h"
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -130,6 +131,8 @@ void keypad_isr();
 #define PIN_SDCARD_CSn 17
 
 // SD CARD //
+
+void write_to_sd_card(uint32_t* buf, int length, char* file, uint ch_num);
 
 // SD CARD //
 

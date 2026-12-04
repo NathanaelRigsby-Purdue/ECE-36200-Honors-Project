@@ -1,4 +1,7 @@
 #include "peripherals.h"
+#include "sdcard.h"
+#include "process_funcs.h"
+#include "parameters.h"
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -611,47 +614,60 @@ void keypad_isr() {
 
 // SD CARD //
 
-/*#include <stdio.h>
-#include <string.h>
-#include "pico/stdlib.h"
-#include "f_util.h"
-#include "ff.h"
-#include "hw_config.h"
-
-static FATFS fs; // Keep global/static so it persists after init
-
-void sd_read_write_demo(void) {
-    // 1. Mount the FAT32/exFAT volume (1 = mount immediately)
-    FRESULT fr = f_mount(&fs, "", 1);
-    if (fr != FR_OK) {
-        printf("f_mount failed: %s (%d)\n", FRESULT_str(fr), fr);
-        return;
-    }
-
-    // 2. Open/create a file for writing
-    FIL fil;
-    fr = f_open(&fil, "log.txt", FA_OPEN_APPEND | FA_WRITE);
-    if (fr == FR_OK) {
-        const char *msg = "RP2350B sensor log entry\r\n";
-        UINT bytes_written = 0;
-        f_write(&fil, msg, strlen(msg), &bytes_written);
-        f_close(&fil); // Always close to flush the sector buffer
-    }
-
-    // 3. Re-open the file for reading
-    fr = f_open(&fil, "log.txt", FA_READ);
-    if (fr == FR_OK) {
-        char buf[128];
-        UINT bytes_read = 0;
-        while (f_read(&fil, buf, sizeof(buf) - 1, &bytes_read) == FR_OK && bytes_read > 0) {
-            buf[bytes_read] = '\0';
-            printf("%s", buf);
+size_t uint32_array_to_str(const uint32_t *words, size_t num_words, char *out_str, size_t out_size, bool msb_first) {
+    size_t required_size = (num_words * 32) + 1;
+    if (words == NULL || out_str == NULL || out_size < required_size) {
+        if (out_str != NULL && out_size > 0) {
+            out_str[0] = '\0';
         }
-        f_close(&fil);
+        return 0;
     }
 
-    f_unmount("");
-}*/
+    size_t pos = 0;
+    for (size_t i = 0; i < num_words; i++) {
+        uint32_t w = words[i];
+        if (msb_first) {
+            for (int bit = 31; bit >= 0; bit--) {
+                out_str[pos++] = ((w >> bit) & 1u) ? '-' : '_';
+            }
+        } else {
+            for (int bit = 0; bit < 32; bit++) {
+                out_str[pos++] = ((w >> bit) & 1u) ? '-' : '_';
+            }
+        }
+    }
+
+    //out_str[pos] = '\0';
+    return pos;
+}
+
+void write_to_sd_card(uint32_t* buf, int length, char* file, uint ch_num){
+    FIL fil;        /* File object */
+    char line[5+4*32+3]; /* Line buffer */
+    FRESULT fr;     /* FatFs return code */
+    fr = f_open(&fil, file, FA_WRITE|FA_OPEN_APPEND);
+
+    int len = 4*32;
+    //line = (char*)buf;
+    line[0] = 'C';
+    line[1] = 'H';
+    line[2] = (char)('1' + ch_num);
+    line[3] = ':';
+    line[4] = ' ';
+    uint32_array_to_str(buf, 4, line+5, len+1, false);
+    line[5+4*32+3-3] = '\n';
+    line[5+4*32+3-2] = (ch_num == 3) ? '\n' : ' ';
+    line[5+4*32+3-1] = '\0';
+
+    if (line[5+4*32+3-1] == '\004') //'004' = end of transmission / end of string
+        len -= 1;
+    UINT wlen;
+    fr = f_write(&fil, (BYTE*)line, len, &wlen);
+    if (fr)
+        print_error(fr, file);
+
+    f_close(&fil);
+}
 
 // SD CARD //
 

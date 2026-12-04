@@ -16,14 +16,14 @@ void uart_rx_handler();
 
 /*******************************************************************/
 
-void init_uart() {
+void sd_uart_init() {
     gpio_set_function(0, UART_FUNCSEL_NUM(uart0, 0));
     gpio_set_function(1, UART_FUNCSEL_NUM(uart0, 1));
 
     uart_init(uart0, 115200);
 }
 
-void init_uart_irq() {
+void sd_uart_init_irq() {
     uart_set_fifo_enabled(uart0, false);
     uart_set_irqs_enabled(uart0, true, false);
     irq_set_exclusive_handler(UART0_IRQ, uart_rx_handler);

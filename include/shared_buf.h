@@ -8,9 +8,3 @@ typedef struct buffer{
 } sample_buf;
 
 volatile sample_buf buf[2];
-
-typedef struct channel_stats{
-    double period; //in microseconds
-    double freq; //in Hz
-    double duty_cycle; //in %
-} ch_stats;

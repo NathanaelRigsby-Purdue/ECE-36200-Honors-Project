@@ -16,3 +16,14 @@ void date(int argc, char *argv[]);
 void restart(int argc, char *argv[]);
 
 #endif
+
+void init_spi_sdcard();
+void disable_sdcard();
+void enable_sdcard();
+void sdcard_io_high_speed();
+void init_sdcard_io();
+
+void sd_uart_init();
+void sd_uart_init_irq();
+void date(int argc, char *argv[]);
+void command_shell();

@@ -4,6 +4,7 @@
 #include "diskio.h"
 #include <stdio.h>
 #include <string.h>
+#include "sdcard.h"
 
 /*******************************************************************/
 
@@ -54,12 +55,7 @@ void init_sdcard_io() {
 
 /*******************************************************************/
 
-void init_uart();
-void init_uart_irq();
-void date(int argc, char *argv[]);
-void command_shell();
-
-int sd_main() {
+/*int main() {
     stdio_init_all();
     //setbuf(stdout, NULL);
     sleep_ms(5000);
@@ -67,8 +63,8 @@ int sd_main() {
     printf("dsad\n");
 
     // Initialize the standard input/output library
-    init_uart();
-    init_uart_irq();
+    uart_init();
+    uart_init_irq();
     
     init_sdcard_io();
     
@@ -76,4 +72,4 @@ int sd_main() {
     command_shell();
 
     for(;;);
-}
+}*/
