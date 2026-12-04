@@ -40,7 +40,7 @@
 #define _PID_MAP(itf, n)  ( (CFG_TUD_##itf) << (n) ) //not sure what this does/ if it needs to change
 //set VID, and PID 
 #define USB_VID   0xCAFE //USBTMC device 
-#define USB_PID   0x4013  
+#define USB_PID   0x4014  
 #define USB_BCD   0x0200
 
 //--------------------------------------------------------------------+

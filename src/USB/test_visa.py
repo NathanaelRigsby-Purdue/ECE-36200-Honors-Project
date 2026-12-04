@@ -49,8 +49,8 @@ def flush_log():
 inst.write("RUN") # no response expected, so use write()
 time.sleep(0.3) # give core 1 time to start capturing
 note("ACQ:STAT? -> " + inst.query("ACQ:STAT?"))
-note("MEAS:FREQ? -> " + inst.query("MEAS:FREQ?"))
-note("MEAS:VOLT:AVER? -> " + inst.query("MEAS:VOLT:AVER?"))
+#note("MEAS:FREQ? -> " + inst.query("MEAS:FREQ?"))
+#note("MEAS:VOLT:AVER? -> " + inst.query("MEAS:VOLT:AVER?"))
 
 inst.write("STOP")
 time.sleep(0.1)
