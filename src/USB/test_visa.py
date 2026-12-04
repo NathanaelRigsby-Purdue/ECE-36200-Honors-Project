@@ -29,29 +29,36 @@ inst.write_termination = "\n"
 
 print("*IDN? ->", inst.query("*IDN?"))
 
-#-------------------------------------------------------------------------------
-# SCPI COMMAND TESTS
-#-------------------------------------------------------------------------------
-trigger = 3.3
-while (trigger < -3.3 or trigger > 3.3):
-    trigger = input("Trigger level: ")
-    if (trigger>3.3):
-        print("Input a value between the waveform range")
+# The test results are collected here and printed after the trigger prompt.
+log = []
 
-inst.write("RUN")                      # no response expected, so use write()
-time.sleep(0.3)                        # give core 1 time to start capturing
-print("ACQ:STAT? ->", inst.query("ACQ:STAT?"))
-print("MEAS:FREQ? ->", inst.query("MEAS:FREQ?"))
-print("MEAS:VOLT:AVER? ->", inst.query("MEAS:VOLT:AVER?"))
+
+def note(msg):
+    log.append(msg)
+
+
+def flush_log():
+    for line in log:
+        print(line)
+    log.clear()
+
+
+#-------------------------------------------------------------------------------
+# SCPI COMMAND TESTS (silent: results go into 'log')
+#-------------------------------------------------------------------------------
+inst.write("RUN") # no response expected, so use write()
+time.sleep(0.3) # give core 1 time to start capturing
+note("ACQ:STAT? -> " + inst.query("ACQ:STAT?"))
+note("MEAS:FREQ? -> " + inst.query("MEAS:FREQ?"))
+note("MEAS:VOLT:AVER? -> " + inst.query("MEAS:VOLT:AVER?"))
 
 inst.write("STOP")
 time.sleep(0.1)
-print("ACQ:STAT? ->", inst.query("ACQ:STAT?"))
-
-print("SYST:ERR? ->", inst.query("SYST:ERR?"))
+note("ACQ:STAT? -> " + inst.query("ACQ:STAT?"))
+note("SYST:ERR? -> " + inst.query("SYST:ERR?"))
 
 #-------------------------------------------------------------------------------
-# WAVEFORM PLOT
+# CAPTURE
 #-------------------------------------------------------------------------------
 dt = float(inst.query("WAV:XINC?"))    # seconds per sample
 dv = float(inst.query("WAV:YINC?"))    # volts per ADC count
@@ -62,7 +69,7 @@ for _ in range(40):                    # wait up to ~2 s for DONE
         break
     time.sleep(0.05)
 else:
-    print("Timed out waiting for DONE")
+    note("Timed out waiting for DONE")
 
 # Binary data can contain the byte 0x0A ('\n'), so the read termination
 # character is turned off for this read. The USBTMC end-of-message bit ends it.
@@ -74,33 +81,62 @@ finally:
     inst.read_termination = "\n"
 
 if counts.size == 0:
+    flush_log()
     print("No waveform available. SYST:ERR? ->", inst.query("SYST:ERR?"))
-else:
-    t_ms = np.arange(counts.size) * dt * 1e3
-    volts = counts * dv
-    print(f"{counts.size} samples, {t_ms[-1]:.2f} ms span, "
-          f"min {volts.min():.3f} V, max {volts.max():.3f} V")
+    inst.close()
+    raise SystemExit
 
-    #adjusts trigger position 
-    volts_trigger = []
-    trigger_t_ms = []
-    trigger_found = False
-    i=0
-    for v in volts:
-        if v > trigger and not trigger_found:
-            trigger_found= True
-        elif trigger_found:
-            # save to list 
-            volts_trigger.append(v)
-            trigger_t_ms.append(t_ms[i])
-        i+=1
-        
-    plt.plot(trigger_t_ms, volts_trigger) #triggered waveform
-    plt.plot(trigger_t_ms, trigger, label="trigger level", linestyle="--") #flat trigger line
-    plt.xlabel("Time (ms)")
-    plt.ylabel("Voltage (V)")
-    plt.title("Captured waveform")
-    plt.grid(True)
-    plt.show()                         
+t_ms = np.arange(counts.size) * dt * 1e3
+volts = counts * dv
+vmin, vmax = volts.min(), volts.max()
+note(f"{counts.size} samples, {t_ms[-1]:.2f} ms span, "
+     f"min {vmin:.3f} V, max {vmax:.3f} V")
 
-inst.close() #LAST step 
+#-------------------------------------------------------------------------------
+# TRIGGER PROMPT FIRST, THEN THE REPORT, THEN THE PLOT
+#-------------------------------------------------------------------------------
+first_entry = True
+try:
+    while True: # keep asking until a usable level is entered
+        s = input(f"Trigger level ({vmin:.3f} to {vmax:.3f} V): ").strip()
+
+        if first_entry: # print the held-back results once, after the first answer
+            flush_log()
+            first_entry = False
+
+        try:
+            trigger = float(s)
+        except ValueError:
+            print("Enter a number")
+            continue
+
+        # A rising edge needs a sample below the level AND one at/above it
+        if not (vmin < trigger <= vmax):
+            print(f"Level must be above {vmin:.3f} V and at most {vmax:.3f} V")
+            continue
+
+        above = volts >= trigger
+        cross = np.flatnonzero(~above[:-1] & above[1:]) + 1   # first sample at/above
+        if cross.size == 0:
+            print("Signal never rises through that level in this capture")
+            continue
+
+        break # valid level: leave the loop
+except KeyboardInterrupt: # Ctrl+C quits cleanly
+    inst.close()
+    raise SystemExit("Cancelled")
+
+start = cross[0]
+trig_volts = volts[start:]
+trig_t_ms = t_ms[start:] - t_ms[start]  # trigger point at t = 0
+
+plt.plot(trig_t_ms, trig_volts)
+plt.axhline(y=trigger, color='b', linestyle='--', linewidth=2, label='trigger')
+plt.xlabel("Time (ms)")
+plt.ylabel("Voltage (V)")
+plt.title(f"Rising-edge trigger at {trigger:.3f} V")
+plt.grid(True)
+plt.legend()
+plt.show()                             # blocks until you close the window
+
+inst.close()
