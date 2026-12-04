@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include "hardware/pio.h"
+#include "shared_buf.h"
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -92,6 +94,12 @@ void ssd_init_pio_dma();
 void ssd_init_spi();
 void ssd_init_dma();
 void ssd_set_msg(char message[8]);
+
+void ssd_disp_freq(float freq);
+void ssd_disp_period(float period);
+void ssd_disp_duty_cycle(float duty_cycle);
+void ssd_clear();
+void ssd_disp_calc(bool display, ch_stats channel_stats);
 
 // 7-SEGMENT DISPLAY //
 

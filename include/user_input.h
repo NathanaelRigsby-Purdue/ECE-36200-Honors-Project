@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include "queue.h"
 #include "peripherals.h"
+#include "parameters.h"
 
 typedef enum {
     CH_NONE = -1,
@@ -17,25 +18,38 @@ typedef enum {
     CHITEM_COUNT
 } CHITEM;
 
-extern CH selected_ch;
-extern CHITEM slected_ch_item;
-
-void process_input();
-
-typedef struct {
-    bool is_enabled;
-    bool is_analog;
-    void* data_buf0, * data_buf1;
-    int pin_num;
-} Display_Channel;
-
-extern Display_Channel display_channels[4];
-
 typedef enum {
     DISPMODE_NONE = -1,
     DISPMODE_ALL, DISPMODE_CHZOOM,
     DISPMODE_COUNT
 } DISPMODE;
+
+typedef enum {
+    DISPCALC_NONE = -1,
+    DISPCALC_FREQ, DISPCALC_PERIOD, DISPCALC_DUTYCYCLE,
+    DISPCALC_COUNT
+} DISPCALC;
+
+extern CH selected_ch;
+extern CHITEM slected_ch_item;
+extern DISPMODE disp_mode;
+extern bool lock_wave, prev_lock_wave;
+extern uint* core0_cur_buf_ref;
+extern DISPCALC disp_calc;
+
+void init_user_input();
+void simulate_nav();
+void process_nav_input();
+
+typedef struct {
+    bool is_enabled;
+    bool is_analog;
+    void* data_buf0, * data_buf1;
+    uint32_t locked_buf_digital[BUF_LEN / NUM_SAMPLE_PINS];
+    int pin_num;
+} Display_Channel;
+
+extern Display_Channel display_channels[4];
 
 extern DISPMODE disp_mode;
 
@@ -54,3 +68,4 @@ void disp_clear_wave(uint ch_num);
 void disp_draw_channels(int cur_buf);
 void disp_clear_wave_zoom(uint ch_num);
 void disp_wave_zoom(uint ch_num, uint cur_buf);
+void disp_waves_all(uint cur_buf);

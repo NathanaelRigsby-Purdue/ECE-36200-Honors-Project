@@ -2,72 +2,131 @@
 
 CH selected_ch = CH_NONE;
 CHITEM selected_ch_item = CH_NONE;
-DISPMODE disp_mode = DISPMODE_ALL;
+DISPMODE disp_mode = DISPMODE_NONE;
+bool lock_wave = false, prev_lock_wave = false;
+uint* core0_cur_buf_ref;
+DISPCALC disp_calc = DISPCALC_FREQ;
+
+void init_user_input(uint* core0_cur_buf) {
+    core0_cur_buf_ref = core0_cur_buf;
+}
+
+void simulate_nav(uint cur_buf) {
+    if (disp_mode == DISPMODE_NONE) {
+        LCD_Clear(BLACK);
+        disp_info_all();
+        disp_mode = DISPMODE_ALL;
+    }
+
+    if (lock_wave && !prev_lock_wave)
+        memcpy(display_channels[selected_ch].locked_buf_digital, (cur_buf ? display_channels[selected_ch].data_buf1 : display_channels[selected_ch].data_buf0), sizeof(display_channels[selected_ch].locked_buf_digital));
+
+    switch (disp_mode) {
+        default:
+            break;
+        case DISPMODE_ALL:
+            disp_waves_all(*core0_cur_buf_ref);
+            break;
+        case DISPMODE_CHZOOM:
+            disp_wave_zoom(selected_ch, *core0_cur_buf_ref);
+            break;
+    }
+
+    prev_lock_wave = lock_wave;
+}
 
 void process_nav_input() {
     uint16_t value;
 
     while (!key_pop(&value)) {
-        if (disp_mode == DISPMODE_ALL) {
-            switch (selected_ch) {
-                default:
-                    selected_ch = CH_NONE;
-                case CH_NONE:
-                    switch (value) {
-                        default:
-                            break;
-                        case ((1 << 8) | 'v'):
-                            selected_ch = disp_select_box(CH_1, CH_NONE, false, false);
-                            selected_ch_item = CHITEM_INFO;
-                            break;
-                        case ((1 << 8) | '^'):
-                            selected_ch = disp_select_box(CH_4, CH_NONE, false, false);
-                            selected_ch_item = CHITEM_INFO;
-                            break;
-                        case ((1 << 8) | 'Y'):
-                            break;
-                    }
-                    break;
-                case CH_1: case CH_2: case CH_3: case CH_4:
-                    switch (value) {
-                        default:
-                            break;
-                        case ((1 << 8) | 'v'):
-                            selected_ch = disp_select_box((selected_ch + 1) % 4, selected_ch, (selected_ch_item == CHITEM_WAVE), (selected_ch_item == CHITEM_WAVE));
-                            break;
-                        case ((1 << 8) | '^'):
-                            selected_ch = disp_select_box((selected_ch - 1 + 4) % 4, selected_ch, (selected_ch_item == CHITEM_WAVE), (selected_ch_item == CHITEM_WAVE));
-                            break;
-                        case ((1 << 8) | '<'): case ((1 << 8) | '>'):
-                            disp_select_box(selected_ch, selected_ch, !(selected_ch_item == CHITEM_WAVE), (selected_ch_item == CHITEM_WAVE));
-                            selected_ch_item = (selected_ch_item == CHITEM_WAVE) ? CHITEM_INFO : CHITEM_WAVE;
-                            break;
-                        case ((1 << 8) | 'Y'):
-                            //selected_ch_item = CHITEM_PIN;
-                            if (selected_ch_item == CHITEM_INFO) {
-                                disp_enable_channel(selected_ch, !display_channels[selected_ch].is_enabled);
-                                disp_info(selected_ch);
-                            }
-                            else if (selected_ch_item == CHITEM_WAVE) {
-                                LCD_Clear(BLACK);
-                                disp_mode = DISPMODE_CHZOOM;
-                            }
-                            break;
-                        case ((1 << 8) | 'X'):
-                            selected_ch = disp_select_box(CH_NONE, selected_ch, false, (selected_ch_item == CHITEM_WAVE));
-                            selected_ch_item = CHITEM_NONE;
-                            break;
-                    }
-                    break;
-            }
+        switch(value) {
+            default:
+                break;
+            case ((1 << 8) | '1'):
+                disp_calc = DISPCALC_FREQ;
+                break;
+            case ((1 << 8) | '2'):
+                disp_calc = DISPCALC_PERIOD;
+                break;
+            case ((1 << 8) | '3'):
+                disp_calc = DISPCALC_DUTYCYCLE;
+                break;
         }
-        else if (disp_mode == DISPMODE_CHZOOM) {
-            if (value == ((1 << 8) | 'X')) {
-                LCD_Clear(BLACK);
-                disp_info_all();
-                disp_select_box(selected_ch, selected_ch, (selected_ch_item == CHITEM_WAVE), (selected_ch_item == CHITEM_WAVE));
-                disp_mode = DISPMODE_ALL;
-            }
+
+        switch (disp_mode) {
+            case DISPMODE_ALL: {
+                switch (selected_ch) {
+                    default:
+                        selected_ch = CH_NONE;
+                        // fallthrough intentional
+                    case CH_NONE:
+                        switch (value) {
+                            default:
+                                break;
+                            case ((1 << 8) | 'v'):
+                                selected_ch = disp_select_box(CH_1, CH_NONE, false, false);
+                                selected_ch_item = CHITEM_INFO;
+                                break;
+                            case ((1 << 8) | '^'):
+                                selected_ch = disp_select_box(CH_4, CH_NONE, false, false);
+                                selected_ch_item = CHITEM_INFO;
+                                break;
+                            case ((1 << 8) | 'Y'):
+                                break;
+                        }
+                        break;
+                    case CH_1: case CH_2: case CH_3: case CH_4:
+                        switch (value) {
+                            default:
+                                break;
+                            case ((1 << 8) | 'v'):
+                                selected_ch = disp_select_box((selected_ch + 1) % 4, selected_ch, (selected_ch_item == CHITEM_WAVE), (selected_ch_item == CHITEM_WAVE));
+                                break;
+                            case ((1 << 8) | '^'):
+                                selected_ch = disp_select_box((selected_ch - 1 + 4) % 4, selected_ch, (selected_ch_item == CHITEM_WAVE), (selected_ch_item == CHITEM_WAVE));
+                                break;
+                            case ((1 << 8) | '<'): case ((1 << 8) | '>'):
+                                disp_select_box(selected_ch, selected_ch, !(selected_ch_item == CHITEM_WAVE), (selected_ch_item == CHITEM_WAVE));
+                                selected_ch_item = (selected_ch_item == CHITEM_WAVE) ? CHITEM_INFO : CHITEM_WAVE;
+                                break;
+                            case ((1 << 8) | 'Y'):
+                                //selected_ch_item = CHITEM_PIN;
+                                if (selected_ch_item == CHITEM_INFO) {
+                                    disp_enable_channel(selected_ch, !display_channels[selected_ch].is_enabled);
+                                    disp_info(selected_ch);
+                                }
+                                else if (selected_ch_item == CHITEM_WAVE) {
+                                    LCD_Clear(BLACK);
+                                    lock_wave = true;
+                                    disp_mode = DISPMODE_CHZOOM;
+                                }
+                                break;
+                            case ((1 << 8) | 'X'):
+                                selected_ch = disp_select_box(CH_NONE, selected_ch, false, (selected_ch_item == CHITEM_WAVE));
+                                selected_ch_item = CHITEM_NONE;
+                                break;
+                        }
+                        break;
+                }
+            } break;
+            case DISPMODE_CHZOOM: {
+                switch (value) {
+                    default:
+                        break;
+                    case ((1 << 8) | 'Y'):
+                        lock_wave ^= true;
+                        break;
+                    case ((1 << 8) | 'X'):
+                        lock_wave = false;
+                        LCD_Clear(BLACK);
+                        disp_info_all();
+                        disp_select_box(selected_ch, selected_ch, (selected_ch_item == CHITEM_WAVE), (selected_ch_item == CHITEM_WAVE));
+                        disp_mode = DISPMODE_ALL;
+                        break;
+                }
+            } break;
+            default:
+                break;
         }
 
         /*switch(selected_ch_item) {
@@ -158,13 +217,14 @@ void disp_clear_wave(uint ch_num) {
     LCD_DrawFillRectangle(41, 10 + ch_num*80, 236, 71 + ch_num*80, BLACK);
 }
 
+// v
 void disp_wave(uint ch_num, uint cur_buf) {
     if (ch_num < 0 || ch_num > 3 || !display_channels[ch_num].is_enabled) return;
 
     u16 color = disp_get_channel_color(ch_num);
 
     disp_clear_wave(ch_num);
-    int* data_buf = cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0;
+    uint32_t* data_buf = lock_wave ? display_channels[ch_num].locked_buf_digital : (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
     for (int i = 0; i < 194; i++) {
         LCD_DrawLine(i+41, 10 + ch_num*80 + 61*(1 - (data_buf[i / 32] >> (i % 32) & 1u)), i+41+1, 10 + ch_num*80 + 61*(1 - (data_buf[(i+1) / 32] >> ((i+1) % 32) & 1u)), color);
     }
@@ -179,13 +239,14 @@ float ch_scroll = 0.f;
 
 void disp_wave_zoom(uint ch_num, uint cur_buf) {
     if (ch_num < 0 || ch_num > 3 || !display_channels[ch_num].is_enabled) return;
+    if (lock_wave && prev_lock_wave) return;
 
     u16 color = disp_get_channel_color(ch_num);
 
     printf("ch_zoom: %lf, ch_scroll: %lf\n", ch_zoom, ch_scroll);
 
     disp_clear_wave_zoom(ch_num);
-    int* data_buf = cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0;
+    int* data_buf = lock_wave ? display_channels[ch_num].locked_buf_digital : (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
     for (int i = 0; i < 239; i++) {
         int j = (ch_scroll > 0) ? i * ch_zoom + ch_scroll : i * ch_zoom;
         LCD_DrawLine(i, 32 + 255*(1 - (data_buf[j / 32] >> (j % 32) & 1u)), i+1, 32 + 255*(1 - (data_buf[(j+1) / 32] >> ((j+1) % 32) & 1u)), color);

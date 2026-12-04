@@ -15,10 +15,13 @@
 /*******************************************************************/
 
 void init_spi_sdcard() {
-    gpio_set_function(PIN_SD_CS, GPIO_OUT);
+    gpio_set_dir(PIN_SD_CS, true);
+    gpio_put(PIN_SD_CS, 1);
+
+    gpio_set_function(PIN_SD_CS, GPIO_FUNC_SIO);
     gpio_set_function(PIN_SD_MISO, GPIO_FUNC_SPI);
     gpio_set_function(PIN_SD_SCK, GPIO_FUNC_SPI);
-    gpio_set_function(PIN_SD_MOSI, GPIO_OUT);
+    gpio_set_function(PIN_SD_MOSI, GPIO_FUNC_SPI);
 
     spi_init(spi0, 400 * 1000);
 
@@ -30,7 +33,7 @@ void disable_sdcard() {
     uint8_t disable = 0xFF;
     spi_write_blocking(spi0, &disable, 1);
 
-    gpio_set_function(PIN_SD_MOSI, GPIO_OUT);
+    gpio_set_function(PIN_SD_MOSI, GPIO_FUNC_SIO);
     gpio_put(PIN_SD_MOSI, 1);
 }
 

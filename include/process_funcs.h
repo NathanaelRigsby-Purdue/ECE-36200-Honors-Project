@@ -9,12 +9,6 @@ typedef struct uart_format{
     float stop;
 } uart_config;
 
-typedef struct channel_stats{
-    double period; //in microseconds
-    double freq; //in Hz
-    double duty_cycle; //in %
-} ch_stats;
-
 typedef struct all_stats{
     ch_stats ch[NUM_SAMPLE_PINS];
 } buf_stats;
@@ -48,7 +42,7 @@ double calc_digital_period(uint32_t* buf, int len) {
         if (ending_index != -1) break; //breaks after finding last rising edge
     }
 
-    return (((ending_index - starting_index) / (double) num_cycles) * 1e6) / (double) SAMPLE_RATE;
+    return (((ending_index - starting_index) / (double) num_cycles) * 1e9) / (double) SAMPLE_RATE;
 }
 
 double calc_positive_period(uint32_t* buf, int len) {
@@ -69,25 +63,31 @@ double calc_positive_period(uint32_t* buf, int len) {
         if (rising_index != -1) break; //breaks after finding first rising edge
     }
 
+    if (rising_index == -1) return 0; //no negative numbers from not finding any rising edges
+
     for (int i = rising_index / 32; i < len - 1; i++) {
-        if (!falling_edge[i]) continue;
-        falling_index = i * sizeof(falling_edge[0]) * 8 + __builtin_ctz(falling_edge[i]); //finds index of first 1 bit
+        uint32_t edges = falling_edge[i];
+        if (i == rising_index / 32) {
+            edges &= (0xFFFFFFFFu >> (rising_index % 32));
+        }
+        if (!edges) continue;
+        falling_index = i * 32 + __builtin_clz(edges); //finds index of first 1 bit
         if (falling_index != -1) break; //breaks after finding first falling edge
     }
 
-    if (rising_index == -1 || falling_index == -1) return 0; //if no rising or falling edge, return 
-    return ((falling_index - rising_index) * 1e6) / (double) SAMPLE_RATE_PER_CHANNEL;
-    return (double) len / SAMPLE_RATE_PER_CHANNEL * (falling_index - rising_index) / (sizeof(rising_edge[0]) * 8 * len);
+    if (falling_index == -1) return 0; //if no falling edge, return 
+    return ((falling_index - rising_index) * 1e9) / (double) SAMPLE_RATE_PER_CHANNEL;
+    //return (double) len / SAMPLE_RATE_PER_CHANNEL * (falling_index - rising_index) / (sizeof(rising_edge[0]) * 8 * len);
 }
 
 double calc_digital_duty_cycle_from_period(uint32_t* buf, double period, int len) {
     if (period <= 0.0) return 0.0;
-    return 100.0 * calc_positive_period(buf, len) / period; //if no period return 0, otherwise convert to %
+    return 100.0 * calc_positive_period(buf, len) / period / 4; //if no period return 0, otherwise convert to %
 }
 
 double calc_digital_freq_from_period(double period) {
     if (period <= 0.0) return 0.0;
-    return 1e6 / period; //if no period return 0, otherwise convert to Hz
+    return 1e9 / period; //if no period return 0, otherwise convert to Hz
 }
 
 uint8_t extract_ch_byte(uint32_t word, int ch){
@@ -99,13 +99,11 @@ uint8_t extract_ch_byte(uint32_t word, int ch){
     return (uint8_t) ch_byte;
 }
 
-void update_buf_stats(sample_buf* buf, buf_stats* output){
+void update_buf_stats(sample_buf* buf, buf_stats* output, uint32_t mini_bufs[NUM_SAMPLE_PINS][BUF_LEN / NUM_SAMPLE_PINS]){
     //initialize stats arrays
     double duty_cycle[NUM_SAMPLE_PINS] = {0};
     double frequency[NUM_SAMPLE_PINS] = {0};
     double period[NUM_SAMPLE_PINS] = {0};
-    uint32_t mini_bufs[NUM_SAMPLE_PINS][BUF_LEN / NUM_SAMPLE_PINS];
-
 
     //prepare 4 mini buffers to send to calc_digital_period
     int word_idx = buf -> idx_next % BUF_LEN;

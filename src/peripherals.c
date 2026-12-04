@@ -1,5 +1,4 @@
 #include "peripherals.h"
-#include "hardware/pio.h"
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -282,7 +281,7 @@ void dacs_init() {
 
 // 7-SEGMENT DISPLAY //
 
-int ssd_dma_channel;
+int ssd_dma_channel = 5;
 
 uint16_t __attribute__((aligned(16))) msg[8] = {
     (0 << 8) | 0x3F, // seven-segment value of 0
@@ -319,13 +318,12 @@ bool ssd_timer_cb(repeating_timer_t *rt) {
 
 // Call this once during setup (1000 us = 1 kHz digit scan rate)
 void ssd_start_refresh() {
-    irq_set_priority(TIMER0_IRQ_0, 0x00);
+    irq_set_priority(TIMER1_IRQ_0, 0x00);
     static repeating_timer_t timer;
     add_repeating_timer_us(-1000, ssd_timer_cb, NULL, &timer);
 }
 
 void ssd_init_dma() {
-    ssd_dma_channel = dma_claim_unused_channel(true);
     // configure DMA channel 0 to read from msg & write to spi0's data register
     dma_hw->ch[ssd_dma_channel].read_addr = (io_rw_32)msg;
     dma_hw->ch[ssd_dma_channel].write_addr = (io_rw_32)&spi0_hw->dr;
@@ -425,6 +423,64 @@ void ssd_set_msg(char message[8]) {
     spi_write16_blocking(spi0, msg + idx, 1);
     gpio_put(PIN_7SEG_CSn, 1);
     idx = (idx + 1) % 8;
+}
+
+char ssd_msg[10];
+
+void ssd_disp_freq(float freq) {
+    int exp_true = log10(freq);
+    if (exp_true < 0) exp_true = 0;
+    int exp_vis = 3 * (exp_true / 3);
+    double mantissa = freq / pow(10, exp_vis);
+    snprintf(ssd_msg, sizeof(ssd_msg), "%4.*fE%dHZ", 3 - (exp_true % 3), mantissa, exp_vis);
+    ssd_set_msg(ssd_msg);
+}
+
+void ssd_disp_period(float period) {
+    int exp_true, exp_vis;
+    double mantissa;
+    if (period != 0) {
+        exp_true = log10(period);
+        exp_vis = 3 * (exp_true / 3);
+        mantissa = period / pow(10, exp_vis);
+    } else {
+        exp_true = 0;
+        exp_vis = 0;
+        mantissa = 0;
+    }
+    snprintf(ssd_msg, sizeof(ssd_msg), "%4.*fE%dnS", 3 - (exp_true % 3), mantissa, exp_vis);
+    ssd_set_msg(ssd_msg);
+}
+
+void ssd_disp_duty_cycle(float duty_cycle) {
+    snprintf(ssd_msg, sizeof(ssd_msg), "%6.2f %% ", duty_cycle);
+    ssd_set_msg(ssd_msg);
+}
+
+void ssd_clear() {
+    snprintf(ssd_msg, sizeof(ssd_msg), "        ");
+    ssd_set_msg(ssd_msg);
+}
+
+void ssd_disp_calc(bool display, ch_stats channel_stats) {
+    if (!display) {
+        ssd_clear();
+        return;
+    }
+
+    switch (disp_calc) {
+        default:
+            break;
+        case DISPCALC_FREQ:
+            ssd_disp_freq(channel_stats.freq);
+            break;
+        case DISPCALC_PERIOD:
+            ssd_disp_period(channel_stats.period);
+            break;
+        case DISPCALC_DUTYCYCLE:
+            ssd_disp_duty_cycle(channel_stats.duty_cycle);
+            break;
+    }
 }
 
 // 7-SEGMENT DISPLAY //

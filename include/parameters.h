@@ -20,6 +20,8 @@ extern const uint32_t sample_pins[]; //defined in core0.c
 #define DOORBELL_NUM_CORE0_TO_CORE1 0
 #define DOORBELL_NUM_CORE1_TO_CORE0 1
 
+#define STARTUP_IDLE_TIME_MS 2000
+
 extern volatile bool pending_core0; // core 1 finished a buffer
 extern volatile bool pending_core1; // core 0 is done reading
 extern volatile bool core1_cur_buf_full;

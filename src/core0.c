@@ -78,11 +78,30 @@ void init_print_timer() {
 //add if analog or digital core 
 int main(){
     stdio_init_all();
+
     init_print_timer();
     init_doorbell();
+
+    multicore_launch_core1(main_core1);
+
+    // Rotary Encoders
     rotenc_init();
     rotenc_init_irq();
-    multicore_launch_core1(main_core1);
+    // 7-Segment Display
+    ssd_init_spi();
+    ssd_init_pio_dma();
+    // TFT LCD Display
+    tftlcd_init_spi();
+    tftlcd_init();
+    // LEDs
+    leds_init();
+    // Keypad
+    keypad_init_pins();
+    keypad_init_timer();
+
+    init_user_input(&core0_cur_buf);
+
+    setbuf(stdout, NULL);
 
     uart_config uart_type = {
         .baud = 1000000,
@@ -92,36 +111,21 @@ int main(){
     };
 
     buf_stats stats[2];
+    static uint32_t mini_bufs0[NUM_SAMPLE_PINS][BUF_LEN / NUM_SAMPLE_PINS] = {0};
+    static uint32_t mini_bufs1[NUM_SAMPLE_PINS][BUF_LEN / NUM_SAMPLE_PINS] = {0};
 
-    setbuf(stdout, NULL);
+    disp_init_channels();
+    disp_init_channel(0, true, false, mini_bufs0[0], mini_bufs1[0], 35);
+    disp_init_channel(1, true, false, mini_bufs0[1], mini_bufs1[1], 36);
+    disp_init_channel(2, false, false, mini_bufs0[2], mini_bufs1[2], 37);
+    disp_init_channel(3, false, false, mini_bufs0[3], mini_bufs1[3], 38);
 
-    sleep_ms(500);
-
-//     printf("Hello World\n");
-
+    sleep_ms(STARTUP_IDLE_TIME_MS);
     
-    //test_display_wave();
-
-    tftlcd_init_spi();
-    tftlcd_init();
-    ssd_init_pio_dma();
-
-    /*uint16_t __attribute__((aligned(16))) msg[8] = {
-        (0) | (0x3F << 8), // seven-segment value of 0
-        (1) | (0x06 << 8), // seven-segment value of 1
-        (2) | (0x5B << 8), // seven-segment value of 2
-        (3) | (0x4F << 8), // seven-segment value of 3
-        (4) | (0x66 << 8), // seven-segment value of 4
-        (5) | (0x6D << 8), // seven-segment value of 5
-        (6) | (0x7D << 8), // seven-segment value of 6
-        (7) | (0x07 << 8), // seven-segment value of 7
-    };*/
-
-    char msg[10];
-        
     while (true) {
-        //simulate_three_body_problem();
-        //test_display_wave();
+
+        leds_write((display_channels[0].is_enabled << 0) | (display_channels[1].is_enabled << 1) | (display_channels[2].is_enabled << 2) | (display_channels[3].is_enabled << 3));
+        process_nav_input();
 
         if (pending_core0){
             pending_core0 = false;
@@ -136,120 +140,24 @@ int main(){
     
             //put things to print/display here
             // PRINT THIS
-            update_buf_stats(&buf[core0_cur_buf], &stats[core0_cur_buf]);
-            /*printf("CH0 Period: %.4f us, Frequency: %.4f Hz, Duty Cycle: %.4f%%\n", 
-                stats[core0_cur_buf].ch[0].period, 
-                stats[core0_cur_buf].ch[0].freq, 
-                stats[core0_cur_buf].ch[0].duty_cycle
-            );*/
-            /*printf("CH2 Period: %.4f us, Frequency: %.4f Hz, Duty Cycle: %.4f%%\n", 
-                stats[core0_cur_buf].ch[2].period, 
-                stats[core0_cur_buf].ch[2].freq, 
-                stats[core0_cur_buf].ch[2].duty_cycle
-            );*/
+            update_buf_stats(&buf[core0_cur_buf], &stats[core0_cur_buf], (core0_cur_buf == 1) ? mini_bufs1 : mini_bufs0);
+            for (int i = 0; i < 4; i++)
+                printf("CH%d Period: %.9f ns, Frequency: %.3f Hz, Duty Cycle: %.2f%%\n", 
+                    i,
+                    stats[core0_cur_buf].ch[i].period,
+                    stats[core0_cur_buf].ch[i].freq,
+                    stats[core0_cur_buf].ch[i].duty_cycle
+                );
+            printf("\n");
+
+            simulate_nav(core0_cur_buf);
+
+            ssd_disp_calc(display_channels[selected_ch].is_enabled, stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? 0 : selected_ch]);
+            
             //uart_logic_analyzer()
-
-            int exp_true = log10(stats[core0_cur_buf].ch[0].freq);
-            if (exp_true < 0) exp_true = 0;
-            int exp_vis = 3 * (exp_true / 3);
-            double mantissa = stats[core0_cur_buf].ch[0].freq / pow(10, exp_vis);
-            snprintf(msg, sizeof(msg), "%4.*fE%dHZ", 3 - (exp_true % 3), mantissa, exp_vis);
-            ssd_set_msg(msg);
         }
-
-        //display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
-
-    //     /*printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
-    //     sleep_ms(1000);*/
     }
     for(;;);
     
     return 0;
 }
-
-/*int main343() {
-    stdio_init_all();
-    init_gpio();
-    init_print_timer();
-    init_doorbell();
-    init_rotary_encoders();
-    init_rotary_encoders_irq();
-    
-    //init_input_gpio();
-    //init_input_timer();
-
-    multicore_launch_core1(main_core1);
-
-    uart_config uart_type = {
-        .baud = 1000000,
-        .data_size = 8,
-        .parity = UART_PARITY_NONE,
-        .stop = 1
-    };
-
-    buf_stats stats[2];
-
-    setbuf(stdout, NULL);
-
-    sleep_ms(500);
-
-//     printf("Hello World\n");
-
-    
-    //test_display_wave();
-
-    init_spi_lcdtft_7seg();
-    display_init_dma();
-    lcdtft_init();
-
-    char msg[10];
-    while (true) {
-        double period_s = 0;
-        static double freq = 0;
-
-        int exp_true = log10(freq);
-        if (exp_true < 0) exp_true = 0;
-        int exp_vis = 3 * (exp_true / 3);
-        double mantissa = freq / pow(10, exp_vis);
-        snprintf(msg, sizeof(msg), "%4.*fE%dHZ", 3 - (exp_true % 3), mantissa, exp_vis);
-        display_set_msg(msg);
-        //simulate_three_body_problem();
-        //test_display_wave();
-
-        if (pending_core0){
-            pending_core0 = false;
-
-            //allow swapping!
-            core0_cur_buf ^= 1;
-            multicore_doorbell_set_other_core(DOORBELL_NUM_CORE0_TO_CORE1);
-        }
-
-        if (print){
-            print = false;
-    
-            //put things to print/display here
-            // PRINT THIS
-            update_buf_stats(&buf[core0_cur_buf], &stats[core0_cur_buf]);
-            printf("CH0 Period: %.4f us, Frequency: %.4f Hz, Duty Cycle: %.4f%%\n", 
-                stats[core0_cur_buf].ch[0].period, 
-                stats[core0_cur_buf].ch[0].freq, 
-                stats[core0_cur_buf].ch[0].duty_cycle
-            );
-            printf("CH2 Period: %.4f us, Frequency: %.4f Hz, Duty Cycle: %.4f%%\n", 
-                stats[core0_cur_buf].ch[2].period, 
-                stats[core0_cur_buf].ch[2].freq, 
-                stats[core0_cur_buf].ch[2].duty_cycle
-            );
-            //uart_logic_analyzer()
-
-        }
-
-        display_wave_digital(buf[core0_cur_buf].arr, BUF_LEN);
-
-    //     printf("Rotation: %d, Held: %d\n", rotary_encoder[1].rotation, rotary_encoder[1].held);
-    //     sleep_ms(1000);
-    }
-    for(;;);
-    
-    return 0;
-}*/
