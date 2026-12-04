@@ -92,7 +92,7 @@ void digital_main(){
     init_print_timer();
     init_doorbell();
 
-    multicore_launch_core1(main_core1);
+    multicore_launch_core1(digital_main_core1);
 
     // Rotary Encoders
     rotenc_init();
@@ -170,4 +170,8 @@ void digital_main(){
     for(;;);
     
     return 0;
+}
+
+void main() {
+    digital_main();
 }

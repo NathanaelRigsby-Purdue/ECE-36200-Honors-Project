@@ -59,7 +59,7 @@ void init_uart_irq();
 void date(int argc, char *argv[]);
 void command_shell();
 
-int main() {
+int main2() {
     stdio_init_all();
     //setbuf(stdout, NULL);
     sleep_ms(5000);
