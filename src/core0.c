@@ -12,6 +12,16 @@
 #include "peripherals.h"
 #include <math.h>
 
+//analog includes 
+#include "hardware/adc.h"
+#include "hardware/dma.h"
+#include "analog.h"
+#include "arm_math.h"
+#include "tusb.h"
+#include "usbtmc_app.h"
+#include "USB_queue_linker.h"
+
+
 const uint32_t sample_pins[] = { 35, 36, 37, 38 };
 
 /*
@@ -76,7 +86,7 @@ void init_print_timer() {
 }
 
 //add if analog or digital core 
-int main(){
+void digital_main(){
     stdio_init_all();
 
     init_print_timer();

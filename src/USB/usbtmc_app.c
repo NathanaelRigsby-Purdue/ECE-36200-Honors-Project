@@ -241,17 +241,18 @@ static bool exec_command(char *hdr, char *args, char *resp, size_t resp_sz)
     return true;
   }
 
-  // waveform readout 
+  // ----- waveform readout (ADDED) -----
+  // WAVeform:DATA? must be sent on its own (not combined with ';').
   if (match(hdr, "WAVeform:DATA?")) {
-    wave_requested = true; // binary block is built in scpi_execute()
+    wave_requested = true;          // binary block is built in scpi_execute()
     return false;
   }
   if (match(hdr, "WAVeform:XINCrement?")) {      // seconds between samples
     snprintf(resp, resp_sz, "%.9f", 1.0 / (double)scope_get_sample_rate_hz());
     return true;
   }
-  if (match(hdr, "WAVeform:YINCrement?")) {  // volts per ADC count (12-bit, 3.3 V)
-    snprintf(resp, resp_sz, "%.9f", 3.3 / 4096.0); //adc conversion 
+  if (match(hdr, "WAVeform:YINCrement?")) {      // volts per ADC count (12-bit, 3.3 V)
+    snprintf(resp, resp_sz, "%.9f", 3.3 / 4096.0);
     return true;
   }
 

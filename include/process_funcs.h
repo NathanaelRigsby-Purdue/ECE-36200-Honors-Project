@@ -38,7 +38,7 @@ double calc_digital_period(uint32_t* buf, int len) {
 
     for (int i = len - 2; i >= 0; i--) {
         if (!rising_edge[i]) continue;
-        ending_index = (i + 1) * 32 - 1 - __builtin_clz(rising_edge[i]); //finds index of last 1 bit
+        ending_index = (i + 1) * 32 - 1 - __builtin_clz(rising_edge[i]); //finds index of last 1 bit /*should this be ctz??*/
         if (ending_index != -1) break; //breaks after finding last rising edge
     }
 
@@ -118,9 +118,9 @@ void update_buf_stats(sample_buf* buf, buf_stats* output, uint32_t mini_bufs[NUM
         if (++word_idx == BUF_LEN) word_idx = 0;
 
         for(int ch = 0; ch < NUM_SAMPLE_PINS; ch++){
-            mini_bufs[ch][i] =  extract_ch_byte(word0, ch) << 24 | 
-                                extract_ch_byte(word1, ch) << 16 | 
-                                extract_ch_byte(word2, ch) << 8 | 
+            mini_bufs[ch][i] =  (uint32_t) extract_ch_byte(word0, ch) << 24 | 
+                                (uint32_t) extract_ch_byte(word1, ch) << 16 | 
+                                (uint32_t) extract_ch_byte(word2, ch) << 8 | 
                                 extract_ch_byte(word3, ch);
         }
     }
