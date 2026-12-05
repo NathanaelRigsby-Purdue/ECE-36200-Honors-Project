@@ -188,7 +188,7 @@ static bool exec_command(char *hdr, char *args, char *resp, size_t resp_sz)
   if (match(hdr, "*IDN?")) {
     char id[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];
     pico_get_unique_board_id_string(id, sizeof(id));
-    snprintf(resp, resp_sz, "ECE362,ProtonScope,%s,0.1", id);
+    snprintf(resp, resp_sz, "ECE362,TinyUSB,%s,0.1", id);
     return true;
   }
   if (match(hdr, "*RST")) {

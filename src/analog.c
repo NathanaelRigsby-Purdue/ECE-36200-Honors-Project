@@ -16,7 +16,7 @@
 // #include "arm_math.h"  // Include the ARM CMSIS-DSP library
 
 // definitions + variables
-//////////////////////////////////////////////////////////////////////////////
+// ////////////////////////////////////////////////////////////////////////////
 // #define ADC_PIN 44 //GPIO 40–47
 // #define ADC_CHANNEL (ADC_PIN - 40)
 // #define ANALOG_SAMPLES 4096 //needs to be a power of 2 FFT library only supports 4096 samples, 
@@ -51,28 +51,28 @@
 //     channel_config_set_write_increment(&cfg, true);
 //     channel_config_set_dreq(&cfg, DREQ_ADC);
 
-    // for (;;) {
-    //     adc_run(false);
-    //     adc_fifo_drain();
-    //     //keep sampling until value > trigger level 
-    //     // sample using adc, once threshold met then use dma to fill buffer
+//     for (;;) {
+//         adc_run(false);
+//         adc_fifo_drain();
+//         //keep sampling until value > trigger level 
+//         // sample using adc, once threshold met then use dma to fill buffer
        
-    //     adc_run(true); //let adc freerun 
-    //     while (adc_hw->result < TRIGGER_LEVEL){
-    //         continue; //continues looping until adc samples value > trigger
-    //     }
+//         adc_run(true); //let adc freerun 
+//         while (adc_hw->result < TRIGGER_LEVEL){
+//             continue; //continues looping until adc samples value > trigger
+//         }
 
-    //     adc_run(false);
-    //     //config dma
-    //     dma_channel_configure(dma_chan, &cfg, analog_buf[cur], &adc_hw->fifo,
-    //                           ANALOG_SAMPLES, true);
-    //     uint32_t t0 = timer_hw->timerawl;
+//         adc_run(false);
+//         //config dma
+//         dma_channel_configure(dma_chan, &cfg, analog_buf[cur], &adc_hw->fifo,
+//                               ANALOG_S1AMPLES, true);
+//         uint32_t t0 = timer_hw->timerawl;
 
-    //     adc_run(true);
+//         adc_run(true);
         
-    //     dma_channel_wait_for_finish_blocking(dma_chan);
-    //     buf_time_us[cur] = timer_hw->timerawl - t0;
-    //     adc_run(false);
+//         dma_channel_wait_for_finish_blocking(dma_chan);
+//         buf_time_us[cur] = timer_hw->timerawl - t0;
+//         adc_run(false);
 
 //         adc_run(false);
 //         //config dma

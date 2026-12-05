@@ -51,6 +51,9 @@ void process_nav_input() {
             case ((1 << 8) | '3'):
                 disp_calc = DISPCALC_DUTYCYCLE;
                 break;
+            case ((1 << 8) | '4'):
+                change_sample_rate();
+                break;
         }
 
         switch (disp_mode) {
@@ -225,9 +228,9 @@ void disp_wave(uint ch_num, uint cur_buf) {
 
     disp_clear_wave(ch_num);
     if (display_channels[ch_num].is_analog) {
-        uint8_t* data_buf = (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
+        int16_t* data_buf = (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
         for (int i = 0; i < 194; i++) {
-            LCD_DrawLine(i+41, 10 + ch_num*80 + 61*(1 - (data_buf[i / 32] >> (i % 32) & 1u)), i+41+1, 10 + ch_num*80 + 61*(1 - (data_buf[(i+1) / 32] >> ((i+1) % 32) & 1u)), color);
+            LCD_DrawLine(i+41, 10 + ch_num*80 + (61.0/4095)*(4095 - data_buf[i]), i+41+1, 10 + ch_num*80 + (61.0/4095)*(4095 - data_buf[i]), color);
         }
     } else {
         uint32_t* data_buf = lock_wave ? display_channels[ch_num].locked_buf_digital : (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);

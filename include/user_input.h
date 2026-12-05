@@ -5,6 +5,7 @@
 #include "queue.h"
 #include "peripherals.h"
 #include "parameters.h"
+#include "core1.h"
 
 typedef enum {
     CH_NONE = -1,

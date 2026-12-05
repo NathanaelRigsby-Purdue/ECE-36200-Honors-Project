@@ -422,9 +422,9 @@ void ssd_set_msg(char message[8]) {
 
 
     static int idx = 0;
-    gpio_put(PIN_7SEG_CSn, 0);
-    spi_write16_blocking(spi0, msg + idx, 1);
     gpio_put(PIN_7SEG_CSn, 1);
+    spi_write16_blocking(spi0, msg + idx, 1);
+    gpio_put(PIN_7SEG_CSn, 0);
     idx = (idx + 1) % 8;
 }
 
@@ -465,8 +465,9 @@ void ssd_clear() {
     ssd_set_msg(ssd_msg);
 }
 
-void ssd_disp_calc(bool display, ch_stats channel_stats) {
-    if (!display) {
+void ssd_disp_calc(bool display, void* channel_stats, bool is_analog) {
+    if (/*!display || */channel_stats == NULL) {
+        printf("NULL\n");
         ssd_clear();
         return;
     }
@@ -475,13 +476,17 @@ void ssd_disp_calc(bool display, ch_stats channel_stats) {
         default:
             break;
         case DISPCALC_FREQ:
-            ssd_disp_freq(channel_stats.freq);
+            ssd_disp_freq(is_analog ? ((Meas*)channel_stats)->freq_hz : ((ch_stats*)channel_stats)->freq);
+            printf("%f, %c\n", ((ch_stats*)channel_stats)->freq, is_analog ? 'T' : 'F');
             break;
         case DISPCALC_PERIOD:
-            ssd_disp_period(channel_stats.period);
+            ssd_disp_period(is_analog ? ((Meas*)channel_stats)->period_s : ((ch_stats*)channel_stats)->period);
             break;
         case DISPCALC_DUTYCYCLE:
-            ssd_disp_duty_cycle(channel_stats.duty_cycle);
+            if (!is_analog)
+                ssd_disp_duty_cycle(((ch_stats*)channel_stats)->duty_cycle);
+            else
+                ssd_clear();    
             break;
     }
 }

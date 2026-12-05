@@ -21,6 +21,11 @@
 * Message other core using doorbells
 */
 
+typedef enum {
+    SAMPLE_RATE_FAST = 10000000, //fast sample rate is 10MHz
+    SAMPLE_RATE_SLOW = 100000 //slow sample rate is 100 kHz
+} SampleRates;
+
 volatile uint core1_cur_buf = 0; //current buffer core 1 will write to
 volatile bool pending_core1 = false;       
 volatile bool core1_cur_buf_full = false; 
@@ -29,6 +34,8 @@ static bool doorbell_rang = false;
 static PIO g_pio = pio0; //get it? g_pio like gpio ha ha ha i'm so funny
 static uint sm = 0;  
 uint dma_chan[2];  
+static SampleRates cur_sample_rate = SAMPLE_RATE_FAST; //cur_sample_rate starts at 10MHz
+bool swap_sample_rate = true;
 
 //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
 static void init_doorbell(){
@@ -125,15 +132,27 @@ void swap_buffers(){
     dma_done = false;
     doorbell_rang = false;
     pending_core1 = false;
+    swap_sample_rate = false;
 
     pio_sm_clear_fifos(g_pio, sm); //clear old words in the fifo
 
+    
+    if (swap_sample_rate) {
+        cur_sample_rate = (cur_sample_rate == SAMPLE_RATE_FAST) ? SAMPLE_RATE_SLOW : SAMPLE_RATE_FAST;
+        float clk_div = (float) clock_get_hz(clk_sys) / (float) cur_sample_rate;
+        pio_sm_set_clkdiv(g_pio, sm, clk_div);
+    }
+    
     //enable new dma
     dma_channel_set_write_addr(new_channel, buf[core1_cur_buf].arr, false);
     dma_channel_set_trans_count(new_channel, DMA_WORD_COUNT, false);
     dma_channel_start(new_channel);
 
     //sio_hw -> gpio_togl = (1u << 25); //toggle the blue light as an indicator of the buffer swapping
+}
+
+void change_sample_rate(){
+    swap_sample_rate = true;
 }
 
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)

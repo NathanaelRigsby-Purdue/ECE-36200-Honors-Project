@@ -1,28 +1,4 @@
-//ONLY INCLUDE WHAT WE NEED
-#include <stdio.h>
-#include <stdbool.h>
-#include "pico/stdlib.h"
-#include "hardware/timer.h"
-#include "hardware/irq.h"
-#include "pico/multicore.h"
-#include "parameters.h"
-#include "shared_buf.h" //this is where the shared buffers are defined
-#include "core1.h" // links core1.c to core0.c
-#include "process_funcs.h"
-#include "peripherals.h"
-#include <math.h>
-#include "time.h"
-#include "sdcard.h"
-
-//analog includes 
-#include "hardware/adc.h"
-#include "hardware/dma.h"
-#include "analog.h"
-#include "arm_math.h"
-#include "tusb.h"
-#include "usbtmc_app.h"
-#include "USB_queue_linker.h"
-
+#include "core0.h"
 
 const uint32_t sample_pins[] = { 35, 36, 37, 38 };
 
@@ -111,9 +87,9 @@ void digital_main(){
     keypad_init_pins();
     keypad_init_timer();
     // SD Card
-    sd_uart_init();
-    sd_uart_init_irq();
-    init_sdcard_io();
+    //sd_uart_init();
+    //sd_uart_init_irq();
+    //init_sdcard_io();
 
     init_user_input(&core0_cur_buf);
 
@@ -144,7 +120,6 @@ void digital_main(){
     sleep_ms(STARTUP_IDLE_TIME_MS); 
     
     while (true) {
-
         leds_write((display_channels[0].is_enabled << 0) | (display_channels[1].is_enabled << 1) | (display_channels[2].is_enabled << 2) | (display_channels[3].is_enabled << 3));
         process_nav_input();
 
@@ -169,13 +144,16 @@ void digital_main(){
                     stats[core0_cur_buf].ch[i].freq,
                     stats[core0_cur_buf].ch[i].duty_cycle
                 );
-                write_to_sd_card((core0_cur_buf == 1) ? mini_bufs1[i] : mini_bufs0[i], BUF_LEN / NUM_SAMPLE_PINS, file, i);
+                //write_to_sd_card((core0_cur_buf == 1) ? mini_bufs1[i] : mini_bufs0[i], BUF_LEN / NUM_SAMPLE_PINS, file, i);
             }
 
             simulate_nav(core0_cur_buf);
 
-            ssd_disp_calc(display_channels[selected_ch].is_enabled, stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? 0 : selected_ch]);
-            
+            //ssd_disp_calc(display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled, &(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch]), false);
+            ssd_disp_freq(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].freq);
+            printf("%c\n", display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled ? 'T' : 'F');
+            //ssd_clear();
+
             //uart_logic_analyzer()
         }
     }
@@ -208,7 +186,7 @@ static bool    wave_valid;
 static int dma_chan;
 
 // Latest measurements
-static struct { float freq_hz; float period_s; float avg_v; bool valid; } meas;
+static Meas meas;
 
 bool scope_get_measurements(float *freq_hz, float *period_s, float *avg_v)
 {
@@ -364,16 +342,47 @@ void analog_main(void){
     tud_init(BOARD_TUD_RHPORT);
     multicore_launch_core1(analog_main_core1);
 
+    // Rotary Encoders
+    rotenc_init();
+    rotenc_init_irq();
+    // 7-Segment Display
+    ssd_init_spi();
+    ssd_init_pio_dma();
+    // TFT LCD Display
+    tftlcd_init_spi();
+    tftlcd_init();
+    // LEDs
+    leds_init();
+    // Keypad
+    keypad_init_pins();
+    keypad_init_timer();
+    // SD Card
+    sd_uart_init();
+    sd_uart_init_irq();
+    init_sdcard_io();
+
+    init_user_input(&core0_cur_buf);
+
+    disp_init_channels();
+    disp_init_channel(0, true, true, analog_buf[0], analog_buf[1], 44);
+    
 #if ANALOG_DEBUG_PRINT
     absolute_time_t next_print = get_absolute_time();
 #endif
 
     for (;;) {
+        leds_write((display_channels[0].is_enabled << 0) | (display_channels[1].is_enabled << 1) | (display_channels[2].is_enabled << 2) | (display_channels[3].is_enabled << 3));
+        process_nav_input();
+
         tud_task(); // USB must be serviced constantly
         usbtmc_app_task_iter(); // parse commands / start responses
 
         if (multicore_fifo_rvalid()) { // non-blocking: never park core 0
             process_buffer(multicore_fifo_pop_blocking());
+
+            //ANALOG DISPLAY GOES HERE I BELIEVE
+            simulate_nav(core0_cur_buf);
+            ssd_disp_calc(display_channels[selected_ch].is_enabled, (selected_ch == CH_1 || selected_ch == CH_NONE) ? &meas : NULL, true);
         }
 
 #if ANALOG_DEBUG_PRINT
@@ -405,15 +414,17 @@ int choose_mode(void){
 int main(void) {
     stdio_uart_init();
     setbuf(stdout, NULL);
+
     int mode = 0;
-    while (mode == 0){
-        mode = choose_mode();
+    while (mode == 0) mode = choose_mode();
+    switch (mode) {
+        case 1: default:
+            digital_main();
+            break;
+        case 2:
+            analog_main();
+            break;
     }
-    if (mode == 1){
-        digital_main();
-    }
-    else if (mode ==2){
-       analog_main();
-    }
+
     for (;;) tight_loop_contents();
 }

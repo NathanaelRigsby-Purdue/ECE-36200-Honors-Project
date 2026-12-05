@@ -12,6 +12,7 @@
 #include "hardware/pio.h"
 #include "shared_buf.h"
 #include "process_funcs.h"
+#include "core0.h"
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -100,7 +101,7 @@ void ssd_disp_freq(float freq);
 void ssd_disp_period(float period);
 void ssd_disp_duty_cycle(float duty_cycle);
 void ssd_clear();
-void ssd_disp_calc(bool display, ch_stats channel_stats);
+void ssd_disp_calc(bool display, void* channel_stats, bool is_analog);
 
 // 7-SEGMENT DISPLAY //
 
