@@ -75,17 +75,22 @@ void digital_main(){
     // Rotary Encoders
     rotenc_init();
     rotenc_init_irq();
+
     // 7-Segment Display
     ssd_init_spi();
     ssd_init_pio_dma();
+
     // TFT LCD Display
     tftlcd_init_spi();
     tftlcd_init();
+
     // LEDs
     leds_init();
+
     // Keypad
     keypad_init_pins();
     keypad_init_timer();
+    
     // SD Card
     //sd_uart_init();
     //sd_uart_init_irq();

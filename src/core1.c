@@ -21,11 +21,6 @@
 * Message other core using doorbells
 */
 
-typedef enum {
-    SAMPLE_RATE_FAST = 10000000, //fast sample rate is 10MHz
-    SAMPLE_RATE_SLOW = 100000 //slow sample rate is 100 kHz
-} SampleRates;
-
 volatile uint core1_cur_buf = 0; //current buffer core 1 will write to
 volatile bool pending_core1 = false;       
 volatile bool core1_cur_buf_full = false; 
@@ -34,7 +29,7 @@ static bool doorbell_rang = false;
 static PIO g_pio = pio0; //get it? g_pio like gpio ha ha ha i'm so funny
 static uint sm = 0;  
 uint dma_chan[2];  
-static SampleRates cur_sample_rate = SAMPLE_RATE_FAST; //cur_sample_rate starts at 10MHz
+//SampleRates cur_sample_rate = SAMPLE_RATE_FAST; //cur_sample_rate starts at 10MHz
 bool swap_sample_rate = true;
 
 //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
@@ -75,7 +70,7 @@ void init_pio(PIO pio, uint state_machine, uint base_pin){
     sm_config_set_in_shift(&config, false, true, 32);
 
     //set clock division for sample frequency (VERY IMPORTANT PART)
-    float clock_div = (float) clock_get_hz(clk_sys) / SAMPLE_RATE;
+    float clock_div = (float) clock_get_hz(clk_sys) / cur_sample_rate;
     sm_config_set_clkdiv(&config, clock_div);
      
     pio_sm_init(pio, sm, offset, &config);
