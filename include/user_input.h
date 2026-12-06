@@ -6,6 +6,7 @@
 #include "peripherals.h"
 #include "parameters.h"
 #include "core1.h"
+#include "bmp.h"
 
 typedef enum {
     CH_NONE = -1,
@@ -21,7 +22,7 @@ typedef enum {
 
 typedef enum {
     DISPMODE_NONE = -1,
-    DISPMODE_ALL, DISPMODE_CHZOOM,
+    DISPMODE_LOGO, DISPMODE_ALL, DISPMODE_CHZOOM,
     DISPMODE_COUNT
 } DISPMODE;
 

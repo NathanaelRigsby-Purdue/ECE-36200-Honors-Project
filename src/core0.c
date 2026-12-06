@@ -117,7 +117,7 @@ void digital_main(){
     disp_init_channel(2, false, false, mini_bufs0[2], mini_bufs1[2], 37);
     disp_init_channel(3, false, false, mini_bufs0[3], mini_bufs1[3], 38);
 
-    sleep_ms(STARTUP_IDLE_TIME_MS); 
+    //sleep_ms(STARTUP_IDLE_TIME_MS);
     
     while (true) {
         leds_write((display_channels[0].is_enabled << 0) | (display_channels[1].is_enabled << 1) | (display_channels[2].is_enabled << 2) | (display_channels[3].is_enabled << 3));

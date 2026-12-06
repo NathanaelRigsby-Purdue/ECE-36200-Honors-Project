@@ -1,4 +1,5 @@
 #include "user_input.h"
+#include "waveform_wizards_logo.h"
 
 CH selected_ch = CH_NONE;
 CHITEM selected_ch_item = CH_NONE;
@@ -13,9 +14,10 @@ void init_user_input(uint* core0_cur_buf) {
 
 void simulate_nav(uint cur_buf) {
     if (disp_mode == DISPMODE_NONE) {
-        LCD_Clear(BLACK);
-        disp_info_all();
-        disp_mode = DISPMODE_ALL;
+        Picture* logo = load_image(waveform_wizards_logo_raw);
+        LCD_DrawPicture(0, 0, logo);
+        free_image(logo);
+        disp_mode = DISPMODE_LOGO;
     }
 
     if (lock_wave && !prev_lock_wave)
@@ -23,6 +25,8 @@ void simulate_nav(uint cur_buf) {
 
     switch (disp_mode) {
         default:
+            break;
+        case DISPMODE_LOGO:
             break;
         case DISPMODE_ALL:
             disp_waves_all(*core0_cur_buf_ref);
@@ -57,6 +61,18 @@ void process_nav_input() {
         }
 
         switch (disp_mode) {
+            case DISPMODE_LOGO: {
+                switch (value) {
+                    default:
+                        break;
+                    case ((1 << 8) | 'Y'):
+                        LCD_Clear(BLACK);
+                        disp_info_all();    
+                        disp_mode = DISPMODE_ALL;
+                        break;
+                }
+            }
+
             case DISPMODE_ALL: {
                 switch (selected_ch) {
                     default:
@@ -76,6 +92,12 @@ void process_nav_input() {
                                 break;
                             case ((1 << 8) | 'Y'):
                                 break;
+                            case ((1 << 8) | 'X'): {
+                                Picture* logo = load_image(waveform_wizards_logo_raw);
+                                LCD_DrawPicture(0, 0, logo);
+                                free_image(logo);
+                                disp_mode = DISPMODE_LOGO;
+                            } break;
                         }
                         break;
                     case CH_1: case CH_2: case CH_3: case CH_4:
