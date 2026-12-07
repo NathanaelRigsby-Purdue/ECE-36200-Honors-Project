@@ -12,3 +12,6 @@ typedef struct {
 } KeyEvents;
 
 extern KeyEvents kev; // Global key event queue
+
+int key_pop(uint16_t* value);
+void key_push(uint16_t value);

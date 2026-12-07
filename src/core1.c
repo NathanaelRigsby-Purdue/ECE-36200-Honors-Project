@@ -1,18 +1,4 @@
-//ONLY INCLUDE WHAT WE NEED
-#include <stdio.h>
-#include <stdbool.h>
-#include "pico/stdlib.h"
-#include "hardware/timer.h"
-#include "hardware/irq.h"
-#include "hardware/pio.h"
-//#include "hardware/adc.h" will need later for analog signals
-#include "hardware/dma.h"
-#include "hardware/clocks.h"
-#include "pico/multicore.h"
-#include "parameters.h"
-#include "shared_buf.h" //this is where the shared buffers are defined
 #include "core1.h"
-#include "sample_pins.pio.h"
 
 /*
 * CORE 1 FUNCTIONS
@@ -36,6 +22,8 @@ static uint sm = 0;
 uint dma_chan[2];  
 static SampleRates cur_sample_rate = SAMPLE_RATE_FAST; //cur_sample_rate starts at 10MHz
 bool swap_sample_rate = true;
+static bool is_digital_core1_setup = false;
+static uint pio_offset = 0;
 
 //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
 static void init_doorbell(){
@@ -62,13 +50,13 @@ void init_pio(PIO pio, uint state_machine, uint base_pin){
     for(int i = 0; i < NUM_SAMPLE_PINS; i++){
         pio_gpio_init(pio, base_pin + i);
     }
-    pio_sm_set_consecutive_pindirs(pio, sm, base_pin, NUM_SAMPLE_PINS, false); //set to input for sampling
+    pio_sm_set_consecutive_pindirs(pio, sm, base_pin, NUM_SAMPLE_PINS, false);
 
     //load program
-    uint offset = pio_add_program(pio, &sample_pins_program);
+    pio_offset = pio_add_program(pio, &sample_pins_program);
 
     //configuration settings for the pio program
-    pio_sm_config config = sample_pins_program_get_default_config(offset);
+    pio_sm_config config = sample_pins_program_get_default_config(pio_offset);
     sm_config_set_in_pins(&config, base_pin);
 
     //configure input shifter to get 32 bits
@@ -78,7 +66,7 @@ void init_pio(PIO pio, uint state_machine, uint base_pin){
     float clock_div = (float) clock_get_hz(clk_sys) / SAMPLE_RATE;
     sm_config_set_clkdiv(&config, clock_div);
      
-    pio_sm_init(pio, sm, offset, &config);
+    pio_sm_init(pio, sm, pio_offset, &config);
     pio_sm_set_enabled(pio, sm, true);
 }
 
@@ -156,7 +144,13 @@ void change_sample_rate(){
 }
 
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)
-void digital_main_core1(){
+void digital_main_core1() {
+    core1_cur_buf = 0;
+    pending_core1 = false;
+    core1_cur_buf_full = false;
+    dma_done = false;
+    doorbell_rang = false;
+
     init_doorbell(); //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
     init_pio(pio0, pio_claim_unused_sm(pio0, true), sample_pins[0]); //initialize pio for sampling
     init_pio_dma(g_pio, sm);
@@ -165,7 +159,7 @@ void digital_main_core1(){
     // gpio_init(25);
     // gpio_set_dir(25, true);
 
-    for(;;){
+    while (!core1_stop_req) {
         if (core1_cur_buf_full && dma_done){
             if (!doorbell_rang){
                 pending_core1 = false; //ack from core0 must come after ringing this doorbell
@@ -177,5 +171,34 @@ void digital_main_core1(){
             }
         }
     }
-    for(;;); //just in case :)
-} 
+
+    // 4. CLEANUP: Disable IRQs, abort DMAs, unclaim resources
+    irq_set_enabled(DMA_IRQ_1, false);
+    irq_remove_handler(DMA_IRQ_1, dma_buffer_filled_isr);
+
+    irq_set_enabled(SIO_IRQ_BELL, false);
+    irq_remove_handler(SIO_IRQ_BELL, doorbell_isr);
+
+    pio_sm_set_enabled(g_pio, sm, false);
+    pio_sm_clear_fifos(g_pio, sm);
+    pio_remove_program(g_pio, &sample_pins_program, pio_offset);
+    pio_sm_unclaim(g_pio, sm);
+
+    for (int i = 0; i < 2; i++) {
+        dma_channel_set_irq1_enabled(dma_chan[i], false);
+        dma_channel_abort(dma_chan[i]);
+        dma_hw->ints1 = (1u << dma_chan[i]); // Clear any pending IRQ flags
+        dma_channel_unclaim(dma_chan[i]);
+    }
+
+    // 5. Tell Core 0 we are ready to be hardware-reset
+    core1_has_stopped = true;
+    while (true) {
+        tight_loop_contents();
+    }
+}
+
+/*void digital_main_core1_shutdown() {
+    core1_cur_buf_full = false;
+    dma_done = false;
+}*/

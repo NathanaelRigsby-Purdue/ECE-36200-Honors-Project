@@ -13,6 +13,8 @@ const uint32_t sample_pins[] = { 35, 36, 37, 38 };
 uint core0_cur_buf = 1;                                
 volatile bool pending_core0 = false;   
 static volatile bool print = false;        
+bool volatile core1_stop_req = false;
+bool volatile core1_has_stopped = false;
 //////////////////////////////////////////////////////////////////////////////
 
 // handle a doorbell by setting pending flag to true, when core 1 rings core0's doorbell sets penging flag on core0 to true 
@@ -65,40 +67,21 @@ void init_print_timer() {
 
 //add if analog or digital core 
 void digital_main(){
-    stdio_init_all();
+    core0_cur_buf = 1;
+    pending_core0 = false;
+    print = false;
+
+    //stdio_init_all();
 
     init_print_timer();
     init_doorbell();
 
     multicore_launch_core1(digital_main_core1);
 
-    // Rotary Encoders
-    rotenc_init();
-    rotenc_init_irq();
-    // 7-Segment Display
-    ssd_init_spi();
-    ssd_init_pio_dma();
-    // TFT LCD Display
-    tftlcd_init_spi();
-    tftlcd_init();
-    // LEDs
-    leds_init();
-    // Keypad
-    keypad_init_pins();
-    keypad_init_timer();
-    // SD Card
-    //sd_uart_init();
-    //sd_uart_init_irq();
-    //init_sdcard_io();
-
-    init_user_input(&core0_cur_buf);
-
-    setbuf(stdout, NULL);
-
-    mount(0, NULL); //mount the sd card
+    /*mount(0, NULL); //mount the sd card
     char file[24];
     snprintf(file, sizeof(file), "S67.txt");
-    printf("\n%s\n", file);
+    printf("\n%s\n", file);*/
 
     uart_config uart_type = {
         .baud = 1000000,
@@ -113,13 +96,24 @@ void digital_main(){
 
     disp_init_channels();
     disp_init_channel(0, true, false, mini_bufs0[0], mini_bufs1[0], 35);
-    disp_init_channel(1, true, false, mini_bufs0[1], mini_bufs1[1], 36);
+    disp_init_channel(1, false, false, mini_bufs0[1], mini_bufs1[1], 36);
     disp_init_channel(2, false, false, mini_bufs0[2], mini_bufs1[2], 37);
     disp_init_channel(3, false, false, mini_bufs0[3], mini_bufs1[3], 38);
+    LCD_Clear(BLACK);
+    disp_info_all();
+    disp_mode = DISPMODE_ALL;
 
-    //sleep_ms(STARTUP_IDLE_TIME_MS);
-    
     while (true) {
+        if (disp_mode == DISPMODE_LOGO) {
+            irq_set_enabled(TIMER0_IRQ_0, false);
+            irq_remove_handler(TIMER0_IRQ_0, print_irq);
+            
+            irq_set_enabled(SIO_IRQ_BELL, false);
+            irq_remove_handler(SIO_IRQ_BELL, doorbell_isr);
+            
+            return;
+        }
+
         leds_write((display_channels[0].is_enabled << 0) | (display_channels[1].is_enabled << 1) | (display_channels[2].is_enabled << 2) | (display_channels[3].is_enabled << 3));
         process_nav_input();
 
@@ -157,8 +151,7 @@ void digital_main(){
             //uart_logic_analyzer()
         }
     }
-    for(;;);
-    
+    for(;;);   
 }
 
 //===================================================
@@ -215,18 +208,19 @@ float scope_get_sample_rate_hz(void)
 //////////////////////////////////////////////////////////////////////////////
 static void init_adc_freerun(void)
 {
+    adc_run(false);
     adc_init();
     adc_gpio_init(ADC_PIN);
     adc_select_input(ADC_CHANNEL);
-    adc_fifo_setup(true, true, 1, false, false);  //DREQ enabled
-    adc_set_clkdiv(0);// 500 kS/s
+    adc_fifo_setup(true, true, 1, false, false); // DREQ enabled
+    adc_fifo_drain();
+    adc_set_clkdiv(0); // 500 kS/s
     dma_chan = dma_claim_unused_channel(true);
 }
 
 void analog_main_core1(void)
 {
     init_adc_freerun();
-
     dma_channel_config cfg = dma_channel_get_default_config(dma_chan);
     channel_config_set_transfer_data_size(&cfg, DMA_SIZE_16);
     channel_config_set_read_increment(&cfg, false);
@@ -237,7 +231,7 @@ void analog_main_core1(void)
     scope_ctrl_set_state(ACQ_RUNNING);
     int cur = 0;
 
-    for (;;) {
+    while (!core1_stop_req) {
         // 1. Commands from core 0, handled only between captures
         scope_cmd_t c;
         while (scope_ctrl_poll(&c)) {
@@ -269,10 +263,26 @@ void analog_main_core1(void)
         bool was_single = (mode == M_SINGLE);
         __dmb();
         buf_full[cur] = true;
-        multicore_fifo_push_blocking((uint32_t)cur | (was_single ? SINGLE_FLAG : 0));
+        uint32_t msg = (uint32_t)cur | (was_single ? SINGLE_FLAG : 0);
+        while (!multicore_fifo_wready() && !core1_stop_req) {
+            tight_loop_contents();
+        }
+        if (core1_stop_req) break;
+        multicore_fifo_push_blocking(msg);
         cur ^= 1;
 
         if (was_single) mode = M_STOP;// state becomes DONE when core 0 has measured it
+    }
+
+    adc_run(false);
+    dma_channel_abort(dma_chan);
+    dma_channel_unclaim(dma_chan);
+    adc_fifo_drain();
+    scope_ctrl_set_state(ACQ_STOPPED);
+
+    core1_has_stopped = true;
+    while (true) {
+        tight_loop_contents();
     }
 }
 
@@ -337,10 +347,82 @@ static void process_buffer(uint32_t msg)
 }
 
 void analog_main(void){
-    stdio_uart_init(); // NOT stdio_init_all(), bc of USB
+    //stdio_uart_init(); // NOT stdio_init_all(), bc of USB
     scope_ctrl_init(); // must happen before core 1 starts
-    tud_init(BOARD_TUD_RHPORT);
+    buf_full[0] = false;
+    buf_full[1] = false;
+    wave_valid = false;
+    meas.valid = false;
+    multicore_fifo_drain();
     multicore_launch_core1(analog_main_core1);
+
+    disp_init_channels();
+    disp_init_channel(0, true, true, analog_buf[0], analog_buf[1], 44);
+    LCD_Clear(BLACK);
+    disp_info_all();
+    disp_mode = DISPMODE_ALL;
+
+#if ANALOG_DEBUG_PRINT
+    absolute_time_t next_print = get_absolute_time();
+#endif
+
+    for (;;) {
+        if (disp_mode == DISPMODE_LOGO) return;
+
+        leds_write((display_channels[0].is_enabled << 0) | (display_channels[1].is_enabled << 1) | (display_channels[2].is_enabled << 2) | (display_channels[3].is_enabled << 3));
+        process_nav_input();
+
+        tud_task(); // USB must be serviced constantly
+        usbtmc_app_task_iter(); // parse commands / start responses
+
+        if (multicore_fifo_rvalid()) { // non-blocking: never park core 0
+            uint32_t msg = multicore_fifo_pop_blocking();
+            uint32_t idx = msg & 0xFFu;
+            process_buffer(msg);
+
+            //ANALOG DISPLAY GOES HERE I BELIEVE
+            simulate_nav(idx);
+            ssd_disp_calc(display_channels[selected_ch].is_enabled, (selected_ch == CH_1 || selected_ch == CH_NONE) ? &meas : NULL, true);
+        }
+
+#if ANALOG_DEBUG_PRINT
+        if (absolute_time_diff_us(get_absolute_time(), next_print) <= 0) {
+            next_print = make_timeout_time_ms(500);
+            printf("Freq %.2f Hz  Period %.6f s  Avg %.3f V\n",
+                   meas.freq_hz, meas.period_s, meas.avg_v);
+        }
+#endif
+    }
+}
+
+int choose_mode_terminal(void) {
+    printf("Type 'd' or 'a' for analog or digital sampling (in 5 s): ");
+    fflush(stdout);
+    int c = getchar_timeout_us(5 * 1000 * 1000);   // PICO_ERROR_TIMEOUT if nothing typed
+
+    if (c == 'd' || c == 'D') { 
+        printf("digital\n"); 
+        return 1; //digital selected 
+    }
+    else if (c == 'a' || c == 'A') { 
+        printf("analog\n"); 
+        return 2; //analog selected 
+    }
+    return 0;        
+}
+
+int choose_mode_keypad(void) {
+    uint16_t value;
+    while (key_pop(&value) || !(value == ((1 << 8) | '1') || value == ((1 << 8) | '2')));
+    if (value == ((1 << 8) | '1')) return 1;
+    else return 2;
+}
+
+int main(void) {
+    stdio_uart_init();
+    tud_init(BOARD_TUD_RHPORT);
+
+    setbuf(stdout, NULL);
 
     // Rotary Encoders
     rotenc_init();
@@ -362,68 +444,31 @@ void analog_main(void){
     init_sdcard_io();
 
     init_user_input(&core0_cur_buf);
-
     disp_init_channels();
-    disp_init_channel(0, true, true, analog_buf[0], analog_buf[1], 44);
-    
-#if ANALOG_DEBUG_PRINT
-    absolute_time_t next_print = get_absolute_time();
-#endif
+    simulate_nav();
 
-    for (;;) {
-        leds_write((display_channels[0].is_enabled << 0) | (display_channels[1].is_enabled << 1) | (display_channels[2].is_enabled << 2) | (display_channels[3].is_enabled << 3));
-        process_nav_input();
-
-        tud_task(); // USB must be serviced constantly
-        usbtmc_app_task_iter(); // parse commands / start responses
-
-        if (multicore_fifo_rvalid()) { // non-blocking: never park core 0
-            process_buffer(multicore_fifo_pop_blocking());
-
-            //ANALOG DISPLAY GOES HERE I BELIEVE
-            simulate_nav(core0_cur_buf);
-            ssd_disp_calc(display_channels[selected_ch].is_enabled, (selected_ch == CH_1 || selected_ch == CH_NONE) ? &meas : NULL, true);
+    while (true) {
+        int mode = 0;
+        while (mode == 0) mode = choose_mode_keypad();//choose_mode_terminal();
+        switch (mode) {
+            case 1: default:
+                printf("digital\n");
+                digital_main();
+                break;
+            case 2:
+                printf("analog\n");
+                analog_main();
+                break;
         }
-
-#if ANALOG_DEBUG_PRINT
-        if (absolute_time_diff_us(get_absolute_time(), next_print) <= 0) {
-            next_print = make_timeout_time_ms(500);
-            printf("Freq %.2f Hz  Period %.6f s  Avg %.3f V\n",
-                   meas.freq_hz, meas.period_s, meas.avg_v);
+        core1_stop_req = true;
+        while (!core1_has_stopped) {
+            multicore_fifo_drain();
+            tight_loop_contents();
         }
-#endif
-    }
-}
-
-int choose_mode(void){
-    printf("Type 'd' or 'a' for analog or digital sampling (in 5 s): ");
-    fflush(stdout);
-    int c = getchar_timeout_us(5 * 1000 * 1000);   // PICO_ERROR_TIMEOUT if nothing typed
-
-    if (c == 'd' || c == 'D') { 
-        printf("digital\n"); 
-        return 1; //digital selected 
-    }
-    else if (c == 'a' || c == 'A') { 
-        printf("analog\n"); 
-        return 2; //analog selected 
-    }
-    return 0;        
-}
-
-int main(void) {
-    stdio_uart_init();
-    setbuf(stdout, NULL);
-
-    int mode = 0;
-    while (mode == 0) mode = choose_mode();
-    switch (mode) {
-        case 1: default:
-            digital_main();
-            break;
-        case 2:
-            analog_main();
-            break;
+        multicore_reset_core1();
+        printf("returned\n");
+        core1_stop_req = false;
+        core1_has_stopped = false;
     }
 
     for (;;) tight_loop_contents();

@@ -15,6 +15,7 @@
 #include <math.h>
 #include "time.h"
 #include "sdcard.h"
+#include "queue.h"
 
 //analog includes 
 #include "hardware/adc.h"
@@ -31,3 +32,6 @@ typedef struct {
     float avg_v;
     bool valid;
 } Meas;
+
+extern volatile bool core1_stop_req;
+extern volatile bool core1_has_stopped;

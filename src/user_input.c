@@ -293,12 +293,20 @@ void disp_info(uint ch_num) {
 
     LCD_DrawFillRectangle(3, 3 + ch_num*80, 34, 12 + ch_num*80, display_channels[ch_num].is_enabled ? color : BLACK);
     char msg[5];
+
+    if (display_channels[ch_num].pin_num == -1) {
+        LCD_DrawString(3, 14 + ch_num*80, color, BLACK, "PXX", 16, 0);
+        return;
+    }
     snprintf(msg, sizeof(msg), "P%d", display_channels[ch_num].pin_num);
     LCD_DrawString(3, 14 + ch_num*80, color, BLACK, msg, 16, 0);
+    
     snprintf(msg, sizeof(msg), display_channels[ch_num].is_analog ? "ANA" : "DIG");
     LCD_DrawString(3, 30 + ch_num*80, color, BLACK, msg, 16, 0);
+    
     /*snprintf(msg, sizeof(msg), "");
     LCD_DrawString(3, 46 + ch_num*80, color, BLACK, msg, 16, 0);*/
+    
     /*snprintf(msg, sizeof(msg), "");
     LCD_DrawString(3, 62 + ch_num*80, color, BLACK, msg, 16, 0);*/
 }
