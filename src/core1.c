@@ -19,6 +19,7 @@ uint dma_chan[2];
 bool swap_sample_rate = true;
 static bool is_digital_core1_setup = false;
 static uint pio_offset = 0;
+SampleRates cur_sample_rate = SAMPLE_RATE_FAST; //cur_sample_rate starts at 10MHz
 
 //initialize doorbell DOORBELL_NUM_CORE0_TO_CORE1
 static void init_doorbell(){

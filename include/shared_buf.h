@@ -13,4 +13,4 @@ typedef enum {
 } SampleRates;
 
 volatile sample_buf buf[2];
-SampleRates cur_sample_rate = SAMPLE_RATE_FAST; //cur_sample_rate starts at 10MHz
+extern SampleRates cur_sample_rate; //cur_sample_rate starts at 10MHz
