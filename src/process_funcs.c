@@ -30,7 +30,7 @@ double calc_digital_period(uint32_t* buf, int len) {
         if (ending_index != -1) break; //breaks after finding last rising edge
     }
 
-    return (((ending_index - starting_index) / (double) num_cycles) * 1e9) / (double) SAMPLE_RATE;
+    return (((ending_index - starting_index) / (double) num_cycles) * 1e9) / ((double) cur_sample_rate);
 }
 
 double calc_digital_duty_cycle(uint32_t* buf, int len) {
