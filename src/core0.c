@@ -130,6 +130,13 @@ void digital_main(){
     
             //put things to print/display here
             // PRINT THIS
+
+            CoreDebug -> DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+            DWT -> CYCCNT = 0;
+            DWT -> CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+
+            uint t0 = DWT -> CYCCNT;
+
             update_buf_stats(&buf[core0_cur_buf], &stats[core0_cur_buf], (core0_cur_buf == 1) ? mini_bufs1 : mini_bufs0);
             for (int i = 0; i < 4; i++) {
                 printf("CH%d Period: %.9f ns, Frequency: %.3f Hz, Duty Cycle: %.2f%%\n", 
@@ -143,7 +150,27 @@ void digital_main(){
 
             simulate_nav(core0_cur_buf);
 
+            //ssd_disp_calc(display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled, &(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch]), false);
             ssd_disp_calc(display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled, &(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch]), false);
+
+            uint32_t cycles = DWT -> CYCCNT - t0;
+            double seconds = (double) cycles / 150e6;
+            printf("Cycles: %lu (%.4f us)\n", cycles, seconds * 1e6);
+
+            // update_buf_stats(&buf[core0_cur_buf], &stats[core0_cur_buf], (core0_cur_buf == 1) ? mini_bufs1 : mini_bufs0);
+            // for (int i = 0; i < 4; i++) {
+            //     printf("CH%d Period: %.9f ns, Frequency: %.3f Hz, Duty Cycle: %.2f%%\n", 
+            //         i,
+            //         stats[core0_cur_buf].ch[i].period,
+            //         stats[core0_cur_buf].ch[i].freq,
+            //         stats[core0_cur_buf].ch[i].duty_cycle
+            //     );
+            //     //write_to_sd_card((core0_cur_buf == 1) ? mini_bufs1[i] : mini_bufs0[i], BUF_LEN / NUM_SAMPLE_PINS, file, i);
+            // }
+
+            // simulate_nav(core0_cur_buf);
+
+            // ssd_disp_calc(display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled, &(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch]), false);
             //ssd_disp_freq(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].freq);
             //printf("%c\n", display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled ? 'T' : 'F');
             //ssd_clear();
