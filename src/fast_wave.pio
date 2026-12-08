@@ -1,0 +1,6 @@
+.program fast_wave
+
+.wrap_target
+    set pins, 1
+    set pins, 0
+.wrap

@@ -14,7 +14,10 @@
 #include "parameters.h"
 #include "shared_buf.h" //this is where the shared buffers are defined
 #include "sample_pins.pio.h"
+#include "fast_wave.pio.h"
 #include "core0.h"
+
+#define FAST_WAVE_PIN 34
 
 void init_sample_timer();
 void digital_main_core1();

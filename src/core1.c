@@ -139,6 +139,25 @@ void change_sample_rate(){
     swap_sample_rate = true;
 }
 
+void init_fast_wave(PIO pio, int sm){
+    pio_set_gpio_base(pio, 16);
+    pio_gpio_init(pio, FAST_WAVE_PIN);
+    pio_sm_set_consecutive_pindirs(pio, sm, FAST_WAVE_PIN, 1, true);
+
+    //load program
+    uint off = pio_add_program(pio, &fast_wave_program);
+
+    //configuration settings for the pio program
+    pio_sm_config config = fast_wave_program_get_default_config(off);
+    sm_config_set_set_pins(&config, FAST_WAVE_PIN, 1);
+
+    //set clock division for sample frequency (VERY IMPORTANT PART)
+    float clk_div = 1.0f;
+    sm_config_set_clkdiv(&config, clk_div);
+    pio_sm_init(pio, sm, off, &config);
+    pio_sm_set_enabled(pio, sm, true);
+}
+
 //core 1's main function used for taking samples and ringing doorbells *diiing doooong* :)
 void digital_main_core1() {
     core1_cur_buf = 0;
@@ -151,6 +170,7 @@ void digital_main_core1() {
     init_pio(pio0, pio_claim_unused_sm(pio0, true), sample_pins[0]); //initialize pio for sampling
     init_pio_dma(g_pio, sm);
 
+    init_fast_wave(pio2, pio_claim_unused_sm(pio2, true));
     //buffer swap indicator light
     // gpio_init(25);
     // gpio_set_dir(25, true);
