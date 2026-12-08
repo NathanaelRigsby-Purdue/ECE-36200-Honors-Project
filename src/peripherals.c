@@ -24,7 +24,7 @@ void rotenc_isr(uint gpio, uint32_t events) {
     switch (gpio) {
         case PIN_RE1_A:
             rotary_encoder[0].rotation += (gpio_get(PIN_RE1_B) ? 1 : -1) * (events & GPIO_IRQ_EDGE_FALL ? 1 : -1);
-            ch_scroll += ch_zoom * (gpio_get(PIN_RE1_B) ? 1 : -1) * (events & GPIO_IRQ_EDGE_FALL ? 1 : -1);
+            ch_scroll += 5 * ch_zoom * (gpio_get(PIN_RE1_B) ? 1 : -1) * (events & GPIO_IRQ_EDGE_FALL ? 1 : -1);
             break;
         case PIN_RE1_E:
             rotary_encoder[0].held = events & GPIO_IRQ_EDGE_RISE;
@@ -466,11 +466,15 @@ void ssd_clear() {
 }
 
 void ssd_disp_calc(bool display, void* channel_stats, bool is_analog) {
+    //printf("s\n");
+    
     if (/*!display || */channel_stats == NULL) {
         printf("NULL\n");
         ssd_clear();
         return;
     }
+
+    //printf("disp_calc = %d", disp_calc);
 
     switch (disp_calc) {
         default:
@@ -480,13 +484,13 @@ void ssd_disp_calc(bool display, void* channel_stats, bool is_analog) {
             printf("%f, %c\n", ((ch_stats*)channel_stats)->freq, is_analog ? 'T' : 'F');
             break;
         case DISPCALC_PERIOD:
-            ssd_disp_period(is_analog ? ((Meas*)channel_stats)->period_s : ((ch_stats*)channel_stats)->period);
+            ssd_disp_period(is_analog ? ((Meas*)channel_stats)->period_s * 1e9 : ((ch_stats*)channel_stats)->period);
             break;
         case DISPCALC_DUTYCYCLE:
             if (!is_analog)
                 ssd_disp_duty_cycle(((ch_stats*)channel_stats)->duty_cycle);
             else
-                ssd_clear();    
+                ssd_clear();
             break;
     }
 }

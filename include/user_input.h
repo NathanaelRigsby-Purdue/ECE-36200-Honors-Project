@@ -7,6 +7,7 @@
 #include "parameters.h"
 #include "core1.h"
 #include "bmp.h"
+#include "core0.h"
 
 typedef enum {
     CH_NONE = -1,
@@ -48,6 +49,7 @@ typedef struct {
     bool is_analog;
     void* data_buf0, * data_buf1;
     uint32_t locked_buf_digital[BUF_LEN / NUM_SAMPLE_PINS];
+    uint16_t locked_buf_analog[ANALOG_SAMPLES];
     int pin_num;
 } Display_Channel;
 
@@ -71,3 +73,5 @@ void disp_draw_channels(int cur_buf);
 void disp_clear_wave_zoom(uint ch_num);
 void disp_wave_zoom(uint ch_num, uint cur_buf);
 void disp_waves_all(uint cur_buf);
+void disp_axes(uint ch_num);
+void disp_cursor(uint selected_ch, uint cur_buf);

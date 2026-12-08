@@ -21,8 +21,8 @@
 #define PIN_RE1_A 6
 #define PIN_RE1_B 5
 #define PIN_RE1_E 7
-#define PIN_RE2_A 3 
-#define PIN_RE2_B 4 
+#define PIN_RE2_A 3
+#define PIN_RE2_B 4
 #define PIN_RE2_E 2
 
 typedef struct {

@@ -7,6 +7,7 @@ DISPMODE disp_mode = DISPMODE_NONE;
 bool lock_wave = false, prev_lock_wave = false;
 uint* core0_cur_buf_ref;
 DISPCALC disp_calc = DISPCALC_FREQ;
+int cursor_x = 80;
 
 void init_user_input(uint* core0_cur_buf) {
     core0_cur_buf_ref = core0_cur_buf;
@@ -20,8 +21,12 @@ void simulate_nav(uint cur_buf) {
         disp_mode = DISPMODE_LOGO;
     }
 
-    if (lock_wave && !prev_lock_wave)
-        memcpy(display_channels[selected_ch].locked_buf_digital, (cur_buf ? display_channels[selected_ch].data_buf1 : display_channels[selected_ch].data_buf0), sizeof(display_channels[selected_ch].locked_buf_digital));
+    if (lock_wave && !prev_lock_wave) {
+        if (display_channels[selected_ch].is_analog)
+            memcpy(display_channels[selected_ch].locked_buf_analog, (cur_buf ? display_channels[selected_ch].data_buf1 : display_channels[selected_ch].data_buf0), sizeof(display_channels[selected_ch].locked_buf_analog));
+        else
+            memcpy(display_channels[selected_ch].locked_buf_digital, (cur_buf ? display_channels[selected_ch].data_buf1 : display_channels[selected_ch].data_buf0), sizeof(display_channels[selected_ch].locked_buf_digital));
+    }
 
     switch (disp_mode) {
         default:
@@ -29,10 +34,14 @@ void simulate_nav(uint cur_buf) {
         case DISPMODE_LOGO:
             break;
         case DISPMODE_ALL:
+            //ch_zoom = 1;
+            //ch_scroll = 0;
             disp_waves_all(*core0_cur_buf_ref);
             break;
         case DISPMODE_CHZOOM:
             disp_wave_zoom(selected_ch, *core0_cur_buf_ref);
+            //disp_axes(selected_ch);
+            disp_cursor(selected_ch, *core0_cur_buf_ref);
             break;
     }
 
@@ -263,27 +272,104 @@ void disp_wave(uint ch_num, uint cur_buf) {
 }
 // ^
 
-void disp_clear_wave_zoom(uint ch_num) {
-    LCD_DrawFillRectangle(0, 32, 239, 287, BLACK);
-}
-
-float ch_zoom = 1.f;
-float ch_scroll = 0.f;
+float ch_zoom = 1.f, prev_ch_zoom = -1.f;
+float ch_scroll = 0.f, prev_ch_scroll = -1.f;
 
 void disp_wave_zoom(uint ch_num, uint cur_buf) {
     if (ch_num < 0 || ch_num > 3 || !display_channels[ch_num].is_enabled) return;
-    if (lock_wave && prev_lock_wave) return;
+    //if (lock_wave && prev_lock_wave) return;
+    //if (ch_scroll < 0) ch_scroll = 0;
+    if (lock_wave && !(ch_zoom != prev_ch_zoom || ch_scroll != prev_ch_scroll || !prev_lock_wave)) return;
+    //if (!(ch_zoom != prev_ch_zoom || ch_scroll != prev_ch_scroll || (lock_wave && !prev_lock_wave))) return;
 
     u16 color = disp_get_channel_color(ch_num);
 
     printf("ch_zoom: %lf, ch_scroll: %lf\n", ch_zoom, ch_scroll);
 
-    disp_clear_wave_zoom(ch_num);
-    int* data_buf = lock_wave ? display_channels[ch_num].locked_buf_digital : (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
-    for (int i = 0; i < 239; i++) {
-        int j = (ch_scroll > 0) ? i * ch_zoom + ch_scroll : i * ch_zoom;
-        LCD_DrawLine(i, 32 + 255*(1 - (data_buf[j / 32] >> (j % 32) & 1u)), i+1, 32 + 255*(1 - (data_buf[(j+1) / 32] >> ((j+1) % 32) & 1u)), color);
+    LCD_Clear(BLACK);
+    if (display_channels[ch_num].is_analog) {
+        int16_t* data_buf = lock_wave ? display_channels[ch_num].locked_buf_analog : (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
+        for (int i = 0; i < 239; i++) {
+            int j = (ch_scroll > 0) ? i * ch_zoom + ch_scroll : i * ch_zoom;
+            LCD_DrawLine(i, 32 + (255.0/4095)*(4095 - data_buf[j]), i+1, 32 + (255.0/4095)*(4095 - data_buf[j]), color);
+        }
+    } else {
+        int* data_buf = lock_wave ? display_channels[ch_num].locked_buf_digital : (cur_buf ? display_channels[ch_num].data_buf1 : display_channels[ch_num].data_buf0);
+        for (int i = 0; i < 239; i++) {
+            int j = (ch_scroll > 0) ? i * ch_zoom + ch_scroll : i * ch_zoom;
+            LCD_DrawLine(i, 32 + 255*(1 - (data_buf[j / 32] >> (j % 32) & 1u)), i+1, 32 + 255*(1 - (data_buf[(j+1) / 32] >> ((j+1) % 32) & 1u)), color);
+        }
     }
+}
+
+void disp_axes(uint ch_num) {
+    LCD_DrawLine(0, 288, 239, 288, RED);
+
+    //cur_sample_rate
+    //32 * BUF_LEN / NUM_SAMPLE_PINS
+    //num samples per second per num samples -> hz
+    //samples per second per samples
+    float scale = cur_sample_rate / (32.f * BUF_LEN / NUM_SAMPLE_PINS);
+
+    float start = ((ch_scroll > 0) ? ch_scroll : 0);
+    float end = start + 239.f;
+    float start_scaled = start * scale;
+    float end_scaled = start_scaled + 239.f * scale / ch_zoom;
+
+    float div_scaled = pow(10, (int)(log10(end_scaled - start_scaled) + 100) - 100 - 1);
+
+    float div = div_scaled / scale;
+
+    float start_cursor = div * ((int)(start / div) + 1);
+
+    float start_cursor_scaled = start_cursor * scale;
+
+    //printf("scale: %f,\nstart: %f,\nend: %f,\nstart_scaled: %f,\nend_scaled: %f,\ndiv_scaled: %f,\ndiv: %f,\nstart_cursor: %f\n\n", scale, start, end, start_scaled, end_scaled, div_scaled, div, start_cursor);
+
+    for (int i = start_cursor - start; i < end - start; i += div) {
+        LCD_DrawLine(i, 248, i, 292, RED);
+    }
+
+    
+    //i * ch_zoom + ch_scroll
+
+    //for (int i = 0; i < 10; i++) {
+
+    //}
+    //log(ch_scroll)
+
+    //SAMPLE_RATE_HZ
+    //ANALOG_SAMPLES
+
+    //log(ch_zoom)
+}
+
+void disp_cursor(uint selected_ch, uint cur_buf) {
+    if (lock_wave && !(ch_zoom != prev_ch_zoom || ch_scroll != prev_ch_scroll || !prev_lock_wave)) return;
+
+    LCD_DrawLine(cursor_x, 16, cursor_x, 32+256+16, RED);
+    
+    char str[40];
+    float pos = ((ch_scroll > 0) ? cursor_x * ch_zoom + ch_scroll : cursor_x * ch_zoom);
+    
+    if (display_channels[selected_ch].is_analog) {
+        snprintf(str, sizeof(str), "t=%lfms", 1e3 * pos / ((float)SAMPLE_RATE_HZ / ANALOG_SAMPLES));
+    } else {
+        snprintf(str, sizeof(str), "t=%lfns", 1e9 * pos / cur_sample_rate / (32.f * BUF_LEN / NUM_SAMPLE_PINS));
+    }
+    LCD_DrawString(cursor_x, 32+256+8, RED, BLACK, str, 16, 0);
+
+    if (display_channels[selected_ch].is_analog) {
+        int16_t* data_buf = lock_wave ? display_channels[selected_ch].locked_buf_analog : (cur_buf ? display_channels[selected_ch].data_buf1 : display_channels[selected_ch].data_buf0);
+        snprintf(str, sizeof(str), "V=%lfV", data_buf[(int)pos] * (3.3/4095));
+    } else {
+        int* data_buf = lock_wave ? display_channels[selected_ch].locked_buf_digital : (cur_buf ? display_channels[selected_ch].data_buf1 : display_channels[selected_ch].data_buf0);
+        snprintf(str, sizeof(str), "L=%d", (data_buf[(int)pos / 32] >> ((int)pos % 32)) & 1u);
+    }
+    LCD_DrawString(cursor_x, 8, RED, BLACK, str, 16, 0);
+
+    prev_ch_zoom = ch_zoom;
+    prev_ch_scroll = ch_scroll;
 }
 
 void disp_info(uint ch_num) {

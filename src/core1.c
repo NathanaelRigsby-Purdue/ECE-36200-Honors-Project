@@ -116,15 +116,14 @@ void swap_buffers(){
     dma_done = false;
     doorbell_rang = false;
     pending_core1 = false;
-    swap_sample_rate = false;
 
     pio_sm_clear_fifos(g_pio, sm); //clear old words in the fifo
 
-    
     if (swap_sample_rate) {
         cur_sample_rate = (cur_sample_rate == SAMPLE_RATE_FAST) ? SAMPLE_RATE_SLOW : SAMPLE_RATE_FAST;
         float clk_div = (float) clock_get_hz(clk_sys) / (float) cur_sample_rate;
         pio_sm_set_clkdiv(g_pio, sm, clk_div);
+        swap_sample_rate = false;
     }
     
     //enable new dma

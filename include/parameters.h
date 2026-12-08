@@ -25,3 +25,14 @@ extern const uint32_t sample_pins[]; //defined in core0.c
 extern volatile bool pending_core0; // core 1 finished a buffer
 extern volatile bool pending_core1; // core 0 is done reading
 extern volatile bool core1_cur_buf_full;
+
+// analog definitions
+//////////////////////////////////////////////////////////////////////////////
+#define ADC_PIN         44 // GPIO 40-47
+#define ADC_CHANNEL     (ADC_PIN - 40)
+#define ANALOG_SAMPLES  4096 // power of 2; CMSIS RFFT size
+#define SAMPLE_RATE_HZ  500000 // 500 kS/s max
+#define ADC_CLK_HZ      48000000
+
+#define SINGLE_FLAG     0x100u // tag in the FIFO word: this buffer was a one-shot
+#define ANALOG_DEBUG_PRINT 1 // 1 = print measurements to UART twice a second

@@ -4,7 +4,7 @@ const uint32_t sample_pins[] = { 35, 36, 37, 38 };
 
 /*
 * CORE 0 FUNCTIONS 
-* Read from a buffer -> calculate parameters  
+* Read from a buffer -> calculate parameters
 * change flags 
 * Mssg other core using doorbell
 */
@@ -143,9 +143,9 @@ void digital_main(){
 
             simulate_nav(core0_cur_buf);
 
-            //ssd_disp_calc(display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled, &(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch]), false);
-            ssd_disp_freq(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].freq);
-            printf("%c\n", display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled ? 'T' : 'F');
+            ssd_disp_calc(display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled, &(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch]), false);
+            //ssd_disp_freq(stats[core0_cur_buf].ch[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].freq);
+            //printf("%c\n", display_channels[(selected_ch < CH_1 || selected_ch > CH_4) ? CH_1 : selected_ch].is_enabled ? 'T' : 'F');
             //ssd_clear();
 
             //uart_logic_analyzer()
@@ -158,17 +158,8 @@ void digital_main(){
 // ANALOG DEF, CORE 1 AND 0
 //===================================================
 
-// definitions + variables
+// analog variables
 //////////////////////////////////////////////////////////////////////////////
-#define ADC_PIN         44 // GPIO 40-47
-#define ADC_CHANNEL     (ADC_PIN - 40)
-#define ANALOG_SAMPLES  4096 // power of 2; CMSIS RFFT size
-#define SAMPLE_RATE_HZ  500000 // 500 kS/s max
-#define ADC_CLK_HZ      48000000
-
-#define SINGLE_FLAG     0x100u // tag in the FIFO word: this buffer was a one-shot
-#define ANALOG_DEBUG_PRINT 1 // 1 = print measurements to UART twice a second
-
 static int16_t analog_buf[2][ANALOG_SAMPLES];
 static volatile uint32_t buf_time_us[2];
 static volatile bool     buf_full[2]; // true = owned by core 0
@@ -439,9 +430,9 @@ int main(void) {
     keypad_init_pins();
     keypad_init_timer();
     // SD Card
-    sd_uart_init();
-    sd_uart_init_irq();
-    init_sdcard_io();
+    //sd_uart_init();
+    //sd_uart_init_irq();
+    //init_sdcard_io();
 
     init_user_input(&core0_cur_buf);
     disp_init_channels();
